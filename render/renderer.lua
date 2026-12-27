@@ -77,13 +77,21 @@ function M.draw_frame(state, cx, cy, cw, ch)
         if cz > -margin then
             local cz_safe = max(1.0, cz)
             local px_rad = ((rad or 10.0) / cz_safe) * focal
-            if (kind == "planet" or kind == "star") and px_rad >= 0.7 and px_rad < 16.0 and cz > 40.0 then
-                cc = cc + 1
-                local c = circles[cc]; if not c then c = {}; circles[cc] = c end
-                c.kind, c.x, c.y, c.z = kind, x, y, z
-                c.cx_o, c.cy_o, c.cz = cx_o, cy_o, cz_safe
-                c.rad, c.col, c.edge = rad or 10.0, col, edge
-                c.self_lit, c.has_ring = self_lit == true, has_ring == true
+            if kind == "planet" or kind == "star" then
+                local r_p2 = px_rad * 3.0
+                if r_p2 >= 1.5 then
+                    cc = cc + 1
+                    local c = circles[cc]; if not c then c = {}; circles[cc] = c end
+                    c.kind, c.x, c.y, c.z = kind, x, y, z
+                    c.cx_o, c.cy_o, c.cz = cx_o, cy_o, cz_safe
+                    c.rad, c.col, c.edge = rad or 10.0, col, edge
+                    c.self_lit, c.has_ring = self_lit == true, has_ring == true
+                else
+                    bc = bc + 1
+                    local b = beacons[bc]; if not b then b = {}; beacons[bc] = b end
+                    b.kind, b.cx_o, b.cy_o, b.cz = kind, cx_o, cy_o, cz_safe
+                    b.col = edge or col or pal.COL_WHITE
+                end
                 return
             end
             if px_rad < 1.8 and cz > 40.0 then
@@ -103,10 +111,10 @@ function M.draw_frame(state, cx, cy, cw, ch)
     end
 
     if state.star then
-        push_obj("star", meshes.PLANET, state.star.x, state.star.y, state.star.z, 0, state.time * 0.02, 0, state.star.col, pal.COL_WHITE, state.star.radius / 18.0, state.star.radius, true, false, nil)
+        push_obj("star", nil, state.star.x, state.star.y, state.star.z, 0, 0, 0, state.star.col, pal.COL_WHITE, 1.0, state.star.radius, true, false, nil)
     end
     for _, pl in ipairs(state.planets or {}) do
-        push_obj("planet", meshes.PLANET, pl.x, pl.y, pl.z, 0, state.time * 0.03, 0, pl.col, pl.edge, pl.radius / 18.0, pl.radius, false, pl.has_ring, nil)
+        push_obj("planet", nil, pl.x, pl.y, pl.z, 0, 0, 0, pl.col, pl.edge, 1.0, pl.radius, false, pl.has_ring, nil)
     end
     for _, st in ipairs(state.stations or {}) do
         local st_mesh = (st.kind == "outpost") and meshes.OUTPOST or meshes.CORIOLIS
@@ -130,15 +138,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
 
     for i = 1, oc do
         local o = objs[i]
-        if o.m == meshes.PLANET then
-            if o.has_ring then
-                raster3d.render_mesh(state, meshes.RING, o.x, o.y, o.z, 0.35, state.time * 0.02, 0.22, pal.COL_SLATE_2, o.edge, o.sc, false, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1, o.cz, nil)
-            end
-            raster3d.draw_sphere_p1(state, o, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
-            if o.has_ring then
-                raster3d.render_mesh(state, meshes.RING, o.x, o.y, o.z, 0.35, state.time * 0.02, 0.22, pal.COL_SLATE_2, o.edge, o.sc, false, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1, nil, o.cz)
-            end
-        elseif o.kind == "station" and o.cz > 350.0 then
+        if o.kind == "station" and o.cz > 350.0 then
             raster3d.render_mesh(state, meshes.STATION_LOW, o.x, o.y, o.z, o.rx, o.ry, o.rz, o.col, o.edge, o.sc, false, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
         else
             raster3d.render_mesh(state, o.m, o.x, o.y, o.z, o.rx, o.ry, o.rz, o.col, o.edge, o.sc, o.self_lit, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
