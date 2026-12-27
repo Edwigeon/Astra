@@ -9,8 +9,10 @@ local flight   = load_mod("sim/flight")
 
 local M = {}
 
-M.cycle_nav          = world.cycle_nav
-M.enter_system       = world.enter_system
+M.cycle_nav           = world.cycle_nav
+M.lock_reticle_target = world.lock_reticle_target
+M.clear_nav_target    = world.clear_nav_target
+M.enter_system        = world.enter_system
 M.reset_game         = world.reset_game
 M.continue_game      = world.continue_game
 M.try_warp_jump      = world.try_warp_jump

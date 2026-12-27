@@ -153,11 +153,21 @@ function M.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_
         draw_text("NAV:" .. nav_tgt.name:sub(1, 14):upper(), nx0 + 6, ny0 + 4, 1, pal.COL_CYAN, 2)
         draw_text(string.format("DST:%-6s ETA:%2ds", draw2d.fmt_dist(nd), eta_s), nx0 + 6, ny0 + 15, 1, pal.COL_SILVER, 2)
         local line3, line3_col
-        if state.supercruise and state.sc_overshoot then line3, line3_col = "SLOW! OVERSHOOT", pal.COL_CRIMSON_3
-        elseif state.supercruise and nd < 220 then line3, line3_col = "DROP READY [TAB]", pal.COL_GOLD
-        elseif state.supercruise then line3, line3_col = "BRK:" .. draw2d.fmt_dist(state.stop_dist or 0), pal.COL_SILVER
-        elseif nd < 120 then line3, line3_col = "DROP READY", pal.COL_GOLD
-        else line3, line3_col = state.cruise_assist and "ASSIST:ON [U]" or "[V]NEXT [U]AST", pal.COL_SLATE_3 end
+        if state.supercruise and state.sc_overshoot and not state.cruise_assist then
+            line3, line3_col = "SLOW! OVERSHOOT", pal.COL_CRIMSON_3
+        elseif state.cruise_assist and state.cruise_braking then
+            line3, line3_col = "CRUISE: BRAKING", pal.COL_GOLD
+        elseif state.cruise_assist then
+            line3, line3_col = "CRUISE: ACTIVE", pal.COL_VERDANT_3
+        elseif state.supercruise and nd < 220 then
+            line3, line3_col = "DROP READY [TAB]", pal.COL_GOLD
+        elseif state.supercruise then
+            line3, line3_col = "BRK:" .. draw2d.fmt_dist(state.stop_dist or 0), pal.COL_SILVER
+        elseif nd < 120 then
+            line3, line3_col = "IN RANGE", pal.COL_GOLD
+        else
+            line3, line3_col = "[Y]LOCK [U]CRUISE", pal.COL_SLATE_3
+        end
         draw_text(line3, nx0 + 6, ny0 + 26, 1, line3_col, 2)
     end
 

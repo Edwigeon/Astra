@@ -103,6 +103,12 @@ function M.handle_key(state, win, key, is_special, on_quit)
         state.msg_t = 1.4
     elseif bind_match(binds, "cycle_nav", nk) and state.phase == "PLAY" then
         sim.cycle_nav(state, 1)
+    elseif bind_match(binds, "cycle_nav_prev", nk) and state.phase == "PLAY" and not state.map_open then
+        sim.cycle_nav(state, -1)
+    elseif bind_match(binds, "lock_target", nk) and state.phase == "PLAY" then
+        sim.lock_reticle_target(state)
+    elseif bind_match(binds, "clear_target", nk) and state.phase == "PLAY" then
+        sim.clear_nav_target(state)
     elseif bind_match(binds, "orbital_lines", nk) and state.phase == "PLAY" then
         state.orbital_lines = not state.orbital_lines
         state.msg, state.msg_t = state.orbital_lines and "ORBITAL LINES: ON" or "ORBITAL LINES: OFF", 1.2

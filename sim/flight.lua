@@ -89,12 +89,14 @@ function M.step_sim(state, dt)
     end
 
     local nav_tgt = state.nav_list and state.nav_list[state.nav_idx]
-    if state.cruise_assist and state.supercruise and nav_tgt and dyaw == 0 and dpitch == 0 then
+    local mouse_idle = (math.abs(state.mouse_yaw or 0) < 0.04 and math.abs(state.mouse_pitch or 0) < 0.04)
+    if state.cruise_assist and nav_tgt and dyaw == 0 and dpitch == 0 and mouse_idle then
         local tx, ty, tz = math3d.world_to_cam(state, nav_tgt.x, nav_tgt.y, nav_tgt.z)
         local td = math.sqrt(tx * tx + ty * ty + tz * tz)
         if td > 1.0 then
-            dyaw = math.max(-0.85, math.min(0.85, (tx / td) * 2.2))
-            dpitch = math.max(-0.85, math.min(0.85, (ty / td) * 2.2))
+            local gain = state.supercruise and 2.2 or 1.6
+            dyaw = math.max(-0.85, math.min(0.85, (tx / td) * gain))
+            dpitch = math.max(-0.85, math.min(0.85, (ty / td) * gain))
         end
     end
     if state.k_fire > 0 then
@@ -105,6 +107,7 @@ function M.step_sim(state, dt)
     local ship = ships.get_ship(state.ship_id)
     local ship_max_sub = ship.max_speed or MAX_SUB_SPEED
     local ship_turn = ship.turn_rate or 1.0
+    local mass_accel = 0.72 + ship_turn * 0.28
     state.max_speed = ship_max_sub
     state.max_fuel = economy.get_max_fuel(state)
 
@@ -137,9 +140,10 @@ function M.step_sim(state, dt)
 
     local cur_spd = state.cur_speed or 0
     state.sc_overshoot, state.stop_dist, state.accel_rate = false, 0, 0
+    state.cruise_braking = false
 
     if state.supercruise then
-        state.sc_throttle = math.max(0.10, math.min(1.0, (state.sc_throttle or 0.85) + dthrot * 0.55 * dt))
+        state.sc_throttle = math.max(0.05, math.min(1.0, (state.sc_throttle or 0.85) + dthrot * 0.50 * dt))
         local grav_cap = SC_MAX_SPEED
         if state.star then
             local sd = math.sqrt(state.px * state.px + state.py * state.py + state.pz * state.pz)
@@ -151,9 +155,11 @@ function M.step_sim(state, dt)
             if palt < 6500.0 then grav_cap = math.min(grav_cap, math.max(55.0, palt * 1.85)) end
         end
 
-        local stop_d = (cur_spd * cur_spd) / (2.0 * (220.0 + cur_spd * 0.85))
+        local decel_rate = 130.0 + cur_spd * 0.78
+        local stop_d = (cur_spd * cur_spd) / (2.0 * decel_rate)
         state.stop_dist = stop_d
 
+        local target_sc = grav_cap * state.sc_throttle
         if nav_tgt then
             local dx, dy, dz = nav_tgt.x - state.px, nav_tgt.y - state.py, nav_tgt.z - state.pz
             local nd = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -164,9 +170,15 @@ function M.step_sim(state, dt)
                     state.msg = "CRUISE ASSIST: TARGET DROP"
                     state.msg_t = 1.6
                     return
-                elseif clear_d <= stop_d * 1.45 then
-                    local safe_thr = math.max(0.10, math.min(0.45, clear_d / math.max(1.0, stop_d * 2.2)))
-                    state.sc_throttle = math.min(state.sc_throttle, safe_thr)
+                end
+                -- 7-second rule speed moderation: smoothly taper target speed with distance
+                local safe_spd = math.max(75.0, clear_d / 6.5)
+                if clear_d <= stop_d * 1.6 then
+                    safe_spd = math.min(safe_spd, math.max(65.0, clear_d * 0.45))
+                end
+                if safe_spd < target_sc then
+                    target_sc = safe_spd
+                    state.cruise_braking = true
                 end
             end
             if clear_d < stop_d * 1.15 and cur_spd > 120.0 and state.sc_throttle > 0.35 then
@@ -174,12 +186,12 @@ function M.step_sim(state, dt)
             end
         end
 
-        local target_sc = grav_cap * state.sc_throttle
         local new_spd
         if target_sc >= cur_spd then
-            new_spd = math.min(target_sc, cur_spd + (120.0 + cur_spd * 1.35) * dt)
+            local accel_rate = (90.0 + cur_spd * 0.58) * mass_accel
+            new_spd = math.min(target_sc, cur_spd + accel_rate * dt)
         else
-            new_spd = math.max(target_sc, cur_spd - (220.0 + cur_spd * 1.60) * dt)
+            new_spd = math.max(target_sc, cur_spd - decel_rate * dt)
         end
         state.accel_rate = (new_spd - cur_spd) / dt
         state.cur_speed = new_spd
@@ -188,16 +200,36 @@ function M.step_sim(state, dt)
         state.vy = state.fy * cur_spd + state.ry * (dstrafe * 12.0)
         state.vz = state.fz * cur_spd + state.rz * (dstrafe * 12.0)
     else
-        state.throttle = math.max(-0.35, math.min(1.0, (state.throttle or 0.0) + dthrot * 0.75 * dt))
+        state.throttle = math.max(-0.35, math.min(1.0, (state.throttle or 0.0) + dthrot * 0.70 * dt))
+        local eff_throttle = state.throttle
+        -- Sublight Cruise Assist: moderate approach speed toward locked nav target
+        if state.cruise_assist and nav_tgt and dthrot == 0 then
+            local dx, dy, dz = nav_tgt.x - state.px, nav_tgt.y - state.py, nav_tgt.z - state.pz
+            local nd = math.sqrt(dx * dx + dy * dy + dz * dz)
+            local clear_d = math.max(0, nd - (nav_tgt.radius or 20.0))
+            if clear_d < 90.0 then
+                eff_throttle = math.min(eff_throttle, 0.22)
+                state.cruise_braking = true
+            elseif clear_d < 360.0 then
+                local cap_t = 0.22 + ((clear_d - 90.0) / 270.0) * 0.78
+                if cap_t < eff_throttle then
+                    eff_throttle = cap_t
+                    state.cruise_braking = true
+                end
+            end
+        end
+
         local vx, vy, vz = state.vx or 0, state.vy or 0, state.vz or 0
+        local sub_main = SUB_MAIN_ACCEL * mass_accel
+        local sub_assist = SUB_ASSIST_ACCEL * mass_accel
         if state.flight_assist ~= false then
-            local desired_fwd = state.throttle * ship_max_sub
+            local desired_fwd = eff_throttle * ship_max_sub
             local tx_v = state.fx * desired_fwd + state.rx * (dstrafe * 18.0)
             local ty_v = state.fy * desired_fwd + state.ry * (dstrafe * 18.0)
             local tz_v = state.fz * desired_fwd + state.rz * (dstrafe * 18.0)
             local dvx, dvy, dvz = tx_v - vx, ty_v - vy, tz_v - vz
             local dv_len = math.sqrt(dvx * dvx + dvy * dvy + dvz * dvz)
-            local max_dv = ((dthrot ~= 0) and SUB_MAIN_ACCEL or SUB_ASSIST_ACCEL) * dt
+            local max_dv = ((dthrot ~= 0) and sub_main or sub_assist) * dt
             if dv_len > max_dv and dv_len > 1e-5 then
                 local sc = max_dv / dv_len
                 dvx, dvy, dvz = dvx * sc, dvy * sc, dvz * sc
@@ -205,9 +237,9 @@ function M.step_sim(state, dt)
             vx, vy, vz = vx + dvx, vy + dvy, vz + dvz
             state.accel_rate = (dvx * state.fx + dvy * state.fy + dvz * state.fz) / dt
         else
-            local ax = (state.fx * (dthrot * SUB_MAIN_ACCEL) + state.rx * (dstrafe * SUB_STRAFE_ACCEL))
-            local ay = (state.fy * (dthrot * SUB_MAIN_ACCEL) + state.ry * (dstrafe * SUB_STRAFE_ACCEL))
-            local az = (state.fz * (dthrot * SUB_MAIN_ACCEL) + state.rz * (dstrafe * SUB_STRAFE_ACCEL))
+            local ax = (state.fx * (dthrot * sub_main) + state.rx * (dstrafe * SUB_STRAFE_ACCEL))
+            local ay = (state.fy * (dthrot * sub_main) + state.ry * (dstrafe * SUB_STRAFE_ACCEL))
+            local az = (state.fz * (dthrot * sub_main) + state.rz * (dstrafe * SUB_STRAFE_ACCEL))
             vx, vy, vz = vx + ax * dt, vy + ay * dt, vz + az * dt
             local nspd = math.sqrt(vx * vx + vy * vy + vz * vz)
             local cap = ship_max_sub * 1.5
@@ -215,7 +247,7 @@ function M.step_sim(state, dt)
                 local sc = cap / nspd
                 vx, vy, vz = vx * sc, vy * sc, vz * sc
             end
-            state.accel_rate = dthrot * SUB_MAIN_ACCEL
+            state.accel_rate = dthrot * sub_main
         end
         state.vx, state.vy, state.vz = vx, vy, vz
         cur_spd = math.sqrt(vx * vx + vy * vy + vz * vz)

@@ -142,13 +142,55 @@ end
 function M.cycle_nav(state, dir)
     if not state.nav_list or #state.nav_list == 0 then return end
     local n = #state.nav_list
-    state.nav_idx = ((state.nav_idx - 1 + (dir or 1)) % n) + 1
+    local cur = state.nav_idx or 0
+    if cur <= 0 then
+        state.nav_idx = ((dir or 1) >= 0) and 1 or n
+    else
+        state.nav_idx = ((cur - 1 + (dir or 1)) % n) + 1
+    end
     local tgt = state.nav_list[state.nav_idx]
     if tgt then
         state.msg = "NAV LOCK: " .. tgt.name:upper()
         state.msg_t = 1.6
         sfx.play_sfx(state, "nav_lock")
     end
+end
+
+function M.lock_reticle_target(state)
+    local list = state.nav_list
+    if not list or #list == 0 then return end
+    local best_idx, best_dot = nil, -2.0
+    for i, b in ipairs(list) do
+        local dx, dy, dz = b.x - state.px, b.y - state.py, b.z - state.pz
+        local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if d > 1.0 then
+            local dot = (dx * state.fx + dy * state.fy + dz * state.fz) / d
+            if dot > best_dot then
+                best_dot = dot
+                best_idx = i
+            end
+        end
+    end
+    if best_idx and best_dot > 0.86 then
+        if state.nav_idx == best_idx then
+            M.cycle_nav(state, 1)
+        else
+            state.nav_idx = best_idx
+            state.msg = "TARGET LOCK: " .. list[best_idx].name:upper()
+            state.msg_t = 1.6
+            sfx.play_sfx(state, "nav_lock")
+        end
+    else
+        M.cycle_nav(state, 1)
+    end
+end
+
+function M.clear_nav_target(state)
+    state.nav_idx = 0
+    state.cruise_assist = false
+    state.msg = "TARGET UNLOCKED"
+    state.msg_t = 1.2
+    sfx.play_sfx(state, "ui_click")
 end
 
 function M.enter_system(state, sys_id)

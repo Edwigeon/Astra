@@ -118,7 +118,7 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
             state.help_open = false
             state.menu_sub = nil
         elseif state.phase == "PLAY" and not state.map_open then
-            sim.cycle_nav(state, 1)
+            sim.lock_reticle_target(state)
         end
     end
 
