@@ -113,6 +113,20 @@ local function get_span(ir, dy)
     return floor(sqrt(max(0, ir * ir - dy * dy)) + 0.5)
 end
 
+local function clip_proj_seg(x0, y0, z0, x1, y1, z1, focal, cx_p1, cy_p1)
+    local nz = 1.0
+    if z0 < nz and z1 < nz then return nil end
+    if z0 < nz then
+        local t = (nz - z0) / (z1 - z0)
+        x0 = x0 + (x1 - x0) * t; y0 = y0 + (y1 - y0) * t; z0 = nz
+    elseif z1 < nz then
+        local t = (nz - z1) / (z0 - z1)
+        x1 = x1 + (x0 - x1) * t; y1 = y1 + (y0 - y1) * t; z1 = nz
+    end
+    return (cx_p1 + (x0 / z0) * focal) * 3.0, (cy_p1 + (y0 / z0) * focal) * 3.0,
+           (cx_p1 + (x1 / z1) * focal) * 3.0, (cy_p1 + (y1 / z1) * focal) * 3.0, (z0 + z1) * 0.5
+end
+
 local function draw_ring_3d_p2(state, b, r_px, col, edge_col, front_pass, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y)
     local segs = (r_px >= 40) and 32 or 18
     local n_x, n_y, n_z = b.ring_nx or 0.15, b.ring_ny or 0.96, b.ring_nz or 0.22
@@ -123,40 +137,88 @@ local function draw_ring_3d_p2(state, b, r_px, col, edge_col, front_pass, focal,
     local r_in, r_mid, r_out = b.rad * 1.32, b.rad * 1.68, b.rad * 2.08
     local step = (math.pi * 2.0) / segs
     local sh_col = pal.shadow_col(col)
-    local p_ix, p_iy, p_iz, p_mx, p_my, p_ox, p_oy
+    local pxi, pyi, pzi, pxm, pym, pzm, pxo, pyo, pzo
 
     for s = 0, segs do
         local a = (s == segs) and 0 or (s * step)
         local ca, sa = math.cos(a), math.sin(a)
-        local dx = u_x * ca + v_x * sa
-        local dy = u_y * ca + v_y * sa
-        local dz = u_z * ca + v_z * sa
+        local dx, dy, dz = u_x * ca + v_x * sa, u_y * ca + v_y * sa, u_z * ca + v_z * sa
 
         local xi, yi, zi = math3d.world_to_cam(state, b.x + dx * r_in,  b.y + dy * r_in,  b.z + dz * r_in)
         local xm, ym, zm = math3d.world_to_cam(state, b.x + dx * r_mid, b.y + dy * r_mid, b.z + dz * r_mid)
         local xo, yo, zo = math3d.world_to_cam(state, b.x + dx * r_out, b.y + dy * r_out, b.z + dz * r_out)
 
-        local six, siy = (zi > 1.0) and ((cx_p1 + (xi / zi) * focal) * 3.0) or nil, (zi > 1.0) and ((cy_p1 + (yi / zi) * focal) * 3.0) or nil
-        local smx, smy = (zm > 1.0) and ((cx_p1 + (xm / zm) * focal) * 3.0) or nil, (zm > 1.0) and ((cy_p1 + (ym / zm) * focal) * 3.0) or nil
-        local sox, soy = (zo > 1.0) and ((cx_p1 + (xo / zo) * focal) * 3.0) or nil, (zo > 1.0) and ((cy_p1 + (yo / zo) * focal) * 3.0) or nil
-
-        if s > 0 and six and p_ix and sox and p_ox then
-            local z_mid = (zi + p_iz) * 0.5
-            local is_front = (z_mid <= b.cz)
-            if is_front == front_pass then
-                M.draw_line_p2(p_ix, p_iy, six, siy, sh_col, min_x, min_y, max_x, max_y)
-                if smx and p_mx then
-                    M.draw_line_p2(p_mx, p_my, smx, smy, col, min_x, min_y, max_x, max_y)
-                end
-                M.draw_line_p2(p_ox, p_oy, sox, soy, edge_col, min_x, min_y, max_x, max_y)
+        if s > 0 then
+            local sx0, sy0, sx1, sy1, zm_i = clip_proj_seg(pxi, pyi, pzi, xi, yi, zi, focal, cx_p1, cy_p1)
+            local ox0, oy0, ox1, oy1, zm_o = clip_proj_seg(pxo, pyo, pzo, xo, yo, zo, focal, cx_p1, cy_p1)
+            local z_chk = zm_i or zm_o
+            if z_chk and ((z_chk <= b.cz) == front_pass) then
+                if sx0 then M.draw_line_p2(sx0, sy0, sx1, sy1, sh_col, min_x, min_y, max_x, max_y) end
+                local mx0, my0, mx1, my1 = clip_proj_seg(pxm, pym, pzm, xm, ym, zm, focal, cx_p1, cy_p1)
+                if mx0 then M.draw_line_p2(mx0, my0, mx1, my1, col, min_x, min_y, max_x, max_y) end
+                if ox0 then M.draw_line_p2(ox0, oy0, ox1, oy1, edge_col, min_x, min_y, max_x, max_y) end
                 if r_px >= 24 and s % 2 == 0 then
-                    M.draw_line_p2(six, siy, sox, soy, sh_col, min_x, min_y, max_x, max_y)
+                    local rx0, ry0, rx1, ry1 = clip_proj_seg(xi, yi, zi, xo, yo, zo, focal, cx_p1, cy_p1)
+                    if rx0 then M.draw_line_p2(rx0, ry0, rx1, ry1, sh_col, min_x, min_y, max_x, max_y) end
                 end
             end
         end
-        p_ix, p_iy, p_iz = six, siy, zi
-        p_mx, p_my = smx, smy
-        p_ox, p_oy = sox, soy
+        pxi, pyi, pzi = xi, yi, zi
+        pxm, pym, pzm = xm, ym, zm
+        pxo, pyo, pzo = xo, yo, zo
+    end
+end
+
+-- Exact analytical terminator span solver on semicircle u in [-c, +c]
+local function solve_lit_spans(c, c2, ny, slx, sly, slz, T)
+    local K = T - ny * sly
+    local L2 = slx * slx + slz * slz
+    if L2 < 1e-6 then
+        if K <= 0 then return -c, c, nil, nil end
+        return nil, nil, nil, nil
+    end
+    local disc_v = c2 * L2 - K * K
+    if disc_v <= 0 then
+        if K <= 0 then return -c, c, nil, nil end
+        return nil, nil, nil, nil
+    end
+    local sd = abs(slz) * sqrt(disc_v)
+    local u1 = (K * slx - sd) / L2
+    local u2 = (K * slx + sd) / L2
+    if u1 > u2 then u1, u2 = u2, u1 end
+
+    local v1 = (abs(slz) <= 1e-5) or ((u1 * slx - K) * slz >= -1e-5)
+    local v2 = (abs(slz) <= 1e-5) or ((u2 * slx - K) * slz >= -1e-5)
+    v1 = v1 and (u1 >= -c and u1 <= c)
+    v2 = v2 and (u2 >= -c and u2 <= c)
+
+    local fL = (-c * slx) >= K
+    local fR = ( c * slx) >= K
+    local fM = (-slz * c) >= K
+
+    if v1 and v2 and abs(u2 - u1) > 1e-4 then
+        if slz < 0 then return u1, u2, nil, nil
+        else return -c, u1, u2, c end
+    elseif v1 then
+        if fR then return u1, c, nil, nil else return -c, u1, nil, nil end
+    elseif v2 then
+        if fR then return u2, c, nil, nil else return -c, u2, nil, nil end
+    else
+        if fM or fL then return -c, c, nil, nil end
+        return nil, nil, nil, nil
+    end
+end
+
+local function fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, col, fill, min_x, max_x)
+    if not u1a or c < 1e-5 then return end
+    local inv_c = hw / c
+    local lx = max(min_x, floor(sx + u1a * inv_c + 0.5))
+    local rx = min(max_x, floor(sx + u1b * inv_c + 0.5))
+    if rx >= lx then fill(lx, y, rx - lx + 1, bh, col, 2) end
+    if u2a then
+        local lx2 = max(min_x, floor(sx + u2a * inv_c + 0.5))
+        local rx2 = min(max_x, floor(sx + u2b * inv_c + 0.5))
+        if rx2 >= lx2 then fill(lx2, y, rx2 - lx2 + 1, bh, col, 2) end
     end
 end
 
@@ -170,15 +232,19 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
 
     for i = 1, #list do
         local b = list[i]
-        local sx = floor((cx_p1 + (b.cx_o / b.cz) * focal) * 3.0 + 0.5)
-        local sy = floor((cy_p1 + (b.cy_o / b.cz) * focal) * 3.0 + 0.5)
-        local r_raw = (b.rad / b.cz) * focal * 3.0
-        local ir = max(2, min(320, floor(r_raw + 0.5)))
+        local cz_eff = max(b.rad * 0.15, b.cz)
+        local sx = floor((cx_p1 + (b.cx_o / cz_eff) * focal) * 3.0 + 0.5)
+        local sy = floor((cy_p1 + (b.cy_o / cz_eff) * focal) * 3.0 + 0.5)
+        local d_eff = b.dist or max(b.rad * 1.05, b.cz)
+        local app_d = (d_eff > b.rad * 1.02) and sqrt(d_eff * d_eff - b.rad * b.rad) or (b.rad * 0.20)
+        local r_raw = (b.rad / max(1.0, app_d)) * focal * 3.0
+        local ir = max(2, min(1200, floor(r_raw + 0.5)))
+
         if sx + ir * 2 >= min_x and sx - ir * 2 <= max_x and sy + ir >= min_y and sy - ir <= max_y then
             local base_col = b.col or pal.COL_AZURE_1
             local hi_col, sh_col = pal.highlight_col(base_col), pal.shadow_col(base_col)
             local rim_col = b.edge or pal.COL_CYAN
-            local step_y = (ir > 140) and 3 or ((ir > 48) and 2 or 1)
+            local step_y = (ir > 240) and 4 or ((ir > 120) and 3 or ((ir > 48) and 2 or 1))
             local y0 = max(min_y, sy - ir)
             local y1 = min(max_y, sy + ir)
             if step_y > 1 then
@@ -209,43 +275,38 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
 
                 local sdx, sdy, sdz = math3d.v_norm(-b.x, -b.y, -b.z)
                 local slx, sly, slz = math3d.dir_to_cam(state, sdx, sdy, sdz)
-                local bands = (ir >= 48) and 10 or ((ir >= 16) and 6 or 4)
                 local band_seed = floor((b.rad or 200) % 7)
 
                 for y = y0, y1, step_y do
                     local dy = max(-ir, min(ir, y - sy))
                     local ny = dy / max(1.0, r_raw)
-                    local cw_f = sqrt(max(0.0, 1.0 - ny * ny))
+                    local c2 = max(0.0, 1.0 - ny * ny)
+                    local c = sqrt(c2)
                     local hw = get_span(ir, dy)
                     local bh = min(step_y, y1 - y + 1)
                     if hw >= 1 and bh > 0 then
-                        local x_l, x_r = sx - hw, sx + hw
-                        if x_r >= min_x and x_l <= max_x then
-                            local is_polar = (ir >= 18) and (abs(ny) > 0.84)
-                            local lat_stripe = (ir >= 18) and (floor((ny + 1.0) * 5.0 + band_seed) % 2 == 0)
-                            local seg_w = (hw * 2 + 1) / bands
-                            for seg = 0, bands - 1 do
-                                local bx0 = max(min_x, floor(x_l + seg * seg_w))
-                                local bx1 = min(max_x, floor(x_l + (seg + 1) * seg_w) - 1)
-                                if seg == bands - 1 then bx1 = min(max_x, x_r) end
-                                if bx1 >= bx0 then
-                                    local u = (((seg + 0.5) / bands) * 2.0 - 1.0) * cw_f
-                                    local nz_f = -sqrt(max(0.0, 1.0 - u * u - ny * ny))
-                                    local ndotl = u * slx + ny * sly + nz_f * slz
-                                    local col
-                                    if ndotl > 0.44 then col = is_polar and pal.COL_WHITE or hi_col
-                                    elseif ndotl > 0.10 then col = (is_polar and pal.COL_SILVER) or (lat_stripe and base_col or hi_col)
-                                    elseif ndotl > -0.18 then col = sh_col
-                                    else col = pal.COL_BLACK end
-                                    fill(bx0, y, bx1 - bx0 + 1, bh, col, 2)
-                                end
+                        local x_l, x_r = max(min_x, sx - hw), min(max_x, sx + hw)
+                        if x_r >= x_l then
+                            fill(x_l, y, x_r - x_l + 1, bh, pal.COL_BLACK, 2)
+                            local is_polar = (ir >= 20) and (abs(ny) > 0.85)
+                            local lat_stripe = (ir >= 20) and (floor((ny + 1.0) * 4.5 + band_seed) % 2 == 0)
+
+                            local s1a, s1b, s2a, s2b = solve_lit_spans(c, c2, ny, slx, sly, slz, -0.18)
+                            fill_u_spans(s1a, s1b, s2a, s2b, c, sx, hw, y, bh, sh_col, fill, min_x, max_x)
+
+                            local m1a, m1b, m2a, m2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.10)
+                            local mid_col = (is_polar and pal.COL_SILVER) or (lat_stripe and base_col or hi_col)
+                            fill_u_spans(m1a, m1b, m2a, m2b, c, sx, hw, y, bh, mid_col, fill, min_x, max_x)
+
+                            local h1a, h1b, h2a, h2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.44)
+                            fill_u_spans(h1a, h1b, h2a, h2b, c, sx, hw, y, bh, is_polar and pal.COL_WHITE or hi_col, fill, min_x, max_x)
+
+                            local nz_l = 0
+                            if (-c * slx + ny * sly + nz_l * slz) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
+                                fill(sx - hw, y, 1, bh, rim_col, 2)
                             end
-                            local nz_l = -sqrt(max(0.0, 1.0 - cw_f * cw_f - ny * ny))
-                            if (-cw_f * slx + ny * sly + nz_l * slz) > 0.02 and x_l >= min_x and x_l <= max_x then
-                                fill(x_l, y, 1, bh, rim_col, 2)
-                            end
-                            if (cw_f * slx + ny * sly + nz_l * slz) > 0.02 and x_r >= min_x and x_r <= max_x then
-                                fill(x_r, y, 1, bh, rim_col, 2)
+                            if (c * slx + ny * sly + nz_l * slz) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
+                                fill(sx + hw, y, 1, bh, rim_col, 2)
                             end
                         end
                     end

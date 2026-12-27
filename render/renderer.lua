@@ -74,16 +74,16 @@ function M.draw_frame(state, cx, cy, cw, ch)
         local cx_o, cy_o, cz = math3d.world_to_cam(state, x, y, z)
         if max_dist and cz > max_dist then return end
         local margin = (rad or 20.0) + 32.0
-        if cz > -margin then
-            local cz_safe = max(1.0, cz)
-            local px_rad = ((rad or 10.0) / cz_safe) * focal
-            if kind == "planet" or kind == "star" then
-                local r_p2 = px_rad * 3.0
+        if kind == "planet" or kind == "star" then
+            if cz > -(rad * 0.92) then
+                local dist_3d = math.sqrt(cx_o * cx_o + cy_o * cy_o + cz * cz)
+                local cz_eff = max(rad * 0.15, cz)
+                local r_p2 = ((rad or 10.0) / max(1.0, cz_eff)) * focal * 3.0
                 if r_p2 >= 1.5 then
                     cc = cc + 1
                     local c = circles[cc]; if not c then c = {}; circles[cc] = c end
                     c.kind, c.x, c.y, c.z = kind, x, y, z
-                    c.cx_o, c.cy_o, c.cz = cx_o, cy_o, cz_safe
+                    c.cx_o, c.cy_o, c.cz, c.dist = cx_o, cy_o, cz, dist_3d
                     c.rad, c.col, c.edge = rad or 10.0, col, edge
                     c.self_lit, c.has_ring = self_lit == true, has_ring == true
                     if type(m) == "table" then
@@ -95,11 +95,15 @@ function M.draw_frame(state, cx, cy, cw, ch)
                 else
                     bc = bc + 1
                     local b = beacons[bc]; if not b then b = {}; beacons[bc] = b end
-                    b.kind, b.cx_o, b.cy_o, b.cz = kind, cx_o, cy_o, cz_safe
+                    b.kind, b.cx_o, b.cy_o, b.cz = kind, cx_o, cy_o, max(1.0, cz)
                     b.col = edge or col or pal.COL_WHITE
                 end
-                return
             end
+            return
+        end
+        if cz > -margin then
+            local cz_safe = max(1.0, cz)
+            local px_rad = ((rad or 10.0) / cz_safe) * focal
             if px_rad < 1.8 and cz > 40.0 then
                 bc = bc + 1
                 local b = beacons[bc]; if not b then b = {}; beacons[bc] = b end

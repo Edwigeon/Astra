@@ -73,16 +73,16 @@ function M.step_sim(state, dt)
     world.update_orbits(state, dt)
 
     local dpitch, dyaw, droll, dthrot, dstrafe = 0, 0, 0, 0, 0
-    if state.k_pu > 0 then dpitch = dpitch - 1; state.k_pu = math.max(0, state.k_pu - dt) end
-    if state.k_pd > 0 then dpitch = dpitch + 1; state.k_pd = math.max(0, state.k_pd - dt) end
-    if state.k_yl > 0 then dyaw = dyaw - 1;     state.k_yl = math.max(0, state.k_yl - dt) end
-    if state.k_yr > 0 then dyaw = dyaw + 1;     state.k_yr = math.max(0, state.k_yr - dt) end
-    if state.k_rl > 0 then droll = droll - 1;   state.k_rl = math.max(0, state.k_rl - dt) end
-    if state.k_rr > 0 then droll = droll + 1;   state.k_rr = math.max(0, state.k_rr - dt) end
-    if state.k_tu > 0 then dthrot = dthrot + 1; state.k_tu = math.max(0, state.k_tu - dt) end
-    if state.k_td > 0 then dthrot = dthrot - 1; state.k_td = math.max(0, state.k_td - dt) end
-    if state.k_sl > 0 then dstrafe = dstrafe - 1; state.k_sl = math.max(0, state.k_sl - dt) end
-    if state.k_sr > 0 then dstrafe = dstrafe + 1; state.k_sr = math.max(0, state.k_sr - dt) end
+    if state.k_pu > 0 then dpitch = dpitch - (state.k_pu_lvl or 1.0); state.k_pu = math.max(0, state.k_pu - dt) end
+    if state.k_pd > 0 then dpitch = dpitch + (state.k_pd_lvl or 1.0); state.k_pd = math.max(0, state.k_pd - dt) end
+    if state.k_yl > 0 then dyaw = dyaw - (state.k_yl_lvl or 1.0);     state.k_yl = math.max(0, state.k_yl - dt) end
+    if state.k_yr > 0 then dyaw = dyaw + (state.k_yr_lvl or 1.0);     state.k_yr = math.max(0, state.k_yr - dt) end
+    if state.k_rl > 0 then droll = droll - (state.k_rl_lvl or 1.0);   state.k_rl = math.max(0, state.k_rl - dt) end
+    if state.k_rr > 0 then droll = droll + (state.k_rr_lvl or 1.0);   state.k_rr = math.max(0, state.k_rr - dt) end
+    if state.k_tu > 0 then dthrot = dthrot + (state.k_tu_lvl or 1.0); state.k_tu = math.max(0, state.k_tu - dt) end
+    if state.k_td > 0 then dthrot = dthrot - (state.k_td_lvl or 1.0); state.k_td = math.max(0, state.k_td - dt) end
+    if state.k_sl > 0 then dstrafe = dstrafe - (state.k_sl_lvl or 1.0); state.k_sl = math.max(0, state.k_sl - dt) end
+    if state.k_sr > 0 then dstrafe = dstrafe + (state.k_sr_lvl or 1.0); state.k_sr = math.max(0, state.k_sr - dt) end
     if state.mouse_flight and not state.map_open then
         dyaw = dyaw + (state.mouse_yaw or 0)
         dpitch = dpitch + (state.mouse_pitch or 0)
@@ -130,7 +130,7 @@ function M.step_sim(state, dt)
     end
     if droll ~= 0 then
         state.rx, state.ry, state.rz, state.ux, state.uy, state.uz =
-            math3d.rot_pair(state.rx, state.ry, state.rz, state.ux, state.uy, state.uz, droll * 2.1 * ship_turn * dt)
+            math3d.rot_pair(state.rx, state.ry, state.rz, state.ux, state.uy, state.uz, -droll * 2.1 * ship_turn * dt)
     end
 
     state.fx, state.fy, state.fz = math3d.v_norm(state.fx, state.fy, state.fz)

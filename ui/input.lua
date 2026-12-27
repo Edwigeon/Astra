@@ -76,16 +76,34 @@ function M.handle_key(state, win, key, is_special, on_quit)
         sfx.play_sfx(state, "ui_click"); return
     end
 
-    if bind_match(binds, "pitch_up", nk) then state.k_pu = ctrl.KEY_HOLD
-    elseif bind_match(binds, "pitch_down", nk) then state.k_pd = ctrl.KEY_HOLD
-    elseif bind_match(binds, "yaw_left", nk) then state.k_yl = ctrl.KEY_HOLD
-    elseif bind_match(binds, "yaw_right", nk) then state.k_yr = ctrl.KEY_HOLD
-    elseif bind_match(binds, "roll_left", nk) then state.k_rl = ctrl.KEY_HOLD
-    elseif bind_match(binds, "roll_right", nk) then state.k_rr = ctrl.KEY_HOLD
-    elseif bind_match(binds, "strafe_left", nk) then state.k_sl = ctrl.KEY_HOLD
-    elseif bind_match(binds, "strafe_right", nk) then state.k_sr = ctrl.KEY_HOLD
-    elseif bind_match(binds, "throttle_up", nk) then state.k_tu = ctrl.KEY_HOLD
-    elseif bind_match(binds, "throttle_down", nk) then state.k_td = ctrl.KEY_HOLD
+    local function trigger_hold(k_field, lvl_field)
+        local now = state.time or 0
+        state._last_tap = state._last_tap or {}
+        local dt_tap = now - (state._last_tap[k_field] or -10)
+        state._last_tap[k_field] = now
+        if dt_tap < 0.45 then
+            state[k_field] = 0.28
+            state[lvl_field] = math.min(1.0, (state[lvl_field] or 0.42) + 0.30)
+        else
+            state[k_field] = 0.16
+            state[lvl_field] = 0.42
+        end
+    end
+
+    if bind_match(binds, "pitch_up", nk) then trigger_hold("k_pu", "k_pu_lvl")
+    elseif bind_match(binds, "pitch_down", nk) then trigger_hold("k_pd", "k_pd_lvl")
+    elseif bind_match(binds, "yaw_left", nk) then trigger_hold("k_yl", "k_yl_lvl")
+    elseif bind_match(binds, "yaw_right", nk) then trigger_hold("k_yr", "k_yr_lvl")
+    elseif bind_match(binds, "roll_left", nk) then trigger_hold("k_rl", "k_rl_lvl")
+    elseif bind_match(binds, "roll_right", nk) then trigger_hold("k_rr", "k_rr_lvl")
+    elseif bind_match(binds, "strafe_left", nk) then trigger_hold("k_sl", "k_sl_lvl")
+    elseif bind_match(binds, "strafe_right", nk) then trigger_hold("k_sr", "k_sr_lvl")
+    elseif bind_match(binds, "throttle_up", nk) then
+        sim.adjust_throttle(state, 0.03)
+        trigger_hold("k_tu", "k_tu_lvl")
+    elseif bind_match(binds, "throttle_down", nk) then
+        sim.adjust_throttle(state, -0.03)
+        trigger_hold("k_td", "k_td_lvl")
     elseif bind_match(binds, "fire", nk) then state.k_fire = ctrl.KEY_HOLD
     elseif bind_match(binds, "supercruise", nk) or (not is_special and nk == "b") then
         sim.toggle_supercruise(state)
