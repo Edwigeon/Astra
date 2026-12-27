@@ -35,6 +35,15 @@ end
 function M.handle_key(state, win, key, is_special, on_quit)
     local ui = _G.ui
     local nk = norm_key(key)
+    local is_esc = (nk == "escape" or nk == "esc")
+    if is_esc then
+        state._esc_frame = state._frame_tick or 0
+        if not state.user_windowed and ui and ui.set_game_mode and win then
+            if not ui.is_game_mode or not ui.is_game_mode() then
+                ui.set_game_mode(true, win)
+            end
+        end
+    end
 
     if state.phase == "TITLE" or (state.phase == "PLAY" and state.help_open) then
         if menu.handle_key(state, key, is_special, on_quit) then return end
@@ -42,6 +51,14 @@ function M.handle_key(state, win, key, is_special, on_quit)
 
     if state.phase == "DOCKED" then
         if starport.handle_key(state, key, is_special) then return end
+    end
+
+    if is_esc then
+        if state.map_open then state.map_open = false; return end
+        if state.phase == "PLAY" then
+            state.help_open, state.menu_sub, state.menu_cursor = true, nil, 1
+            sfx.play_sfx(state, "ui_click"); return
+        end
     end
 
     if is_special then
@@ -52,14 +69,9 @@ function M.handle_key(state, win, key, is_special, on_quit)
                 state.target_sys_id = (state.target_sys_id % #state.galaxy) + 1; return
             end
         end
-        if nk == "escape" then
-            if state.map_open then state.map_open = false; return end
-            if state.phase == "PLAY" then
-                state.help_open, state.menu_sub, state.menu_cursor = true, nil, 1
-                sfx.play_sfx(state, "ui_click"); return
-            end
-        elseif nk == "f11" and ui and ui.set_game_mode and win then
-            ui.set_game_mode(not (win.fullscreen == true), win); return
+        if nk == "f11" and ui and ui.set_game_mode and win then
+            state.user_windowed = not state.user_windowed
+            ui.set_game_mode(not state.user_windowed, win); return
         end
     end
 

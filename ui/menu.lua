@@ -227,7 +227,7 @@ function M.handle_key(state, key, is_special, on_quit)
         return true
     end
 
-    if is_special and k == "escape" then
+    if k == "escape" or k == "esc" then
         if sub then state.menu_sub, state.menu_cursor = nil, 1; sfx.play_sfx(state, "ui_click"); return true
         elseif state.phase == "PLAY" and state.help_open then state.help_open = false; sfx.play_sfx(state, "ui_click"); return true end
         return false

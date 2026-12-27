@@ -98,8 +98,24 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
 
     win.on_60hz_frame = function(w)
         f60 = f60 + 1
-        if not state.user_windowed and ui.set_game_mode and ui.is_game_mode and not ui.is_game_mode() then
-            ui.set_game_mode(true, w)
+        state._frame_tick = (state._frame_tick or 0) + 1
+        if not state.user_windowed and ui.set_game_mode and ui.is_game_mode then
+            if not ui.is_game_mode() then
+                if state._was_game_mode and (state._frame_tick - (state._esc_frame or -999)) > 4 then
+                    if state.map_open then
+                        state.map_open = false
+                    elseif state.phase == "PLAY" then
+                        if state.help_open then
+                            if state.menu_sub then state.menu_sub, state.menu_cursor = nil, 1
+                            else state.help_open = false end
+                        else
+                            state.help_open, state.menu_sub, state.menu_cursor = true, nil, 1
+                        end
+                    end
+                end
+                ui.set_game_mode(true, w)
+            end
+            state._was_game_mode = true
         end
         local cx, cy, cw, ch = w:client_rect()
         input_m.poll_gamepad(state)
