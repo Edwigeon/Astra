@@ -89,8 +89,9 @@ function M.draw_frame(state, cx, cy, cw, ch)
                     if type(m) == "table" then
                         c.ring_nx, c.ring_ny, c.ring_nz = m.ring_nx, m.ring_ny, m.ring_nz
                         c.ports = m.ports
+                        c.pal_idx = m.pal_idx
                     else
-                        c.ring_nx, c.ring_ny, c.ring_nz, c.ports = nil, nil, nil, nil
+                        c.ring_nx, c.ring_ny, c.ring_nz, c.ports, c.pal_idx = nil, nil, nil, nil, nil
                     end
                 else
                     bc = bc + 1

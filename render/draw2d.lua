@@ -113,7 +113,44 @@ local function get_span(ir, dy)
     return floor(sqrt(max(0, ir * ir - dy * dy)) + 0.5)
 end
 
-local function clip_proj_seg(x0, y0, z0, x1, y1, z1, focal, cx_p1, cy_p1)
+local function fill_tri_p2(x0, y0, x1, y1, x2, y2, col, step_y, fill, min_x, min_y, max_x, max_y)
+    if y0 > y1 then x0, y0, x1, y1 = x1, y1, x0, y0 end
+    if y1 > y2 then x1, y1, x2, y2 = x2, y2, x1, y1 end
+    if y0 > y1 then x0, y0, x1, y1 = x1, y1, x0, y0 end
+
+    local y_start = max(min_y, floor(y0 + 0.5))
+    local y_end   = min(max_y, floor(y2 + 0.5))
+    if y_end < y_start then return end
+    if step_y > 1 then
+        local off = y_start % step_y
+        if off ~= 0 then y_start = y_start + (step_y - off) end
+    end
+
+    local dy02 = y2 - y0
+    if abs(dy02) < 0.25 then return end
+    local dy01 = y1 - y0
+    local dy12 = y2 - y1
+
+    for y = y_start, y_end, step_y do
+        local fy = y + 0.5
+        local xa = x0 + (x2 - x0) * ((fy - y0) / dy02)
+        local xb
+        if fy < y1 then
+            xb = (abs(dy01) >= 0.25) and (x0 + (x1 - x0) * ((fy - y0) / dy01)) or x0
+        else
+            xb = (abs(dy12) >= 0.25) and (x1 + (x2 - x1) * ((fy - y1) / dy12)) or x1
+        end
+        if xa > xb then xa, xb = xb, xa end
+        local lx = max(min_x, floor(xa + 0.5))
+        local rx = min(max_x, floor(xb + 0.5))
+        local bh = min(step_y, y_end - y + 1)
+        if rx >= lx and bh > 0 then
+            fill(lx, y, rx - lx + 1, bh, col, 2)
+        end
+    end
+end
+
+local function proj_ring_pair(x0, y0, z0, x1, y1, z1, focal, cx_p1, cy_p1)
     local nz = 1.0
     if z0 < nz and z1 < nz then return nil end
     if z0 < nz then
@@ -127,45 +164,76 @@ local function clip_proj_seg(x0, y0, z0, x1, y1, z1, focal, cx_p1, cy_p1)
            (cx_p1 + (x1 / z1) * focal) * 3.0, (cy_p1 + (y1 / z1) * focal) * 3.0, (z0 + z1) * 0.5
 end
 
-local function draw_ring_3d_p2(state, b, r_px, col, edge_col, front_pass, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y)
-    local segs = (r_px >= 40) and 32 or 18
+local function draw_ring_3d_p2(state, b, r_px, col, edge_col, front_pass, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y, sdx, sdy, sdz)
+    local segs = (r_px >= 40) and 28 or 16
     local n_x, n_y, n_z = b.ring_nx or 0.15, b.ring_ny or 0.96, b.ring_nz or 0.22
     local u_x, u_y, u_z = math3d.v_norm(math3d.v_cross(0, 1, 0, n_x, n_y, n_z))
     if abs(u_x) + abs(u_y) + abs(u_z) < 0.1 then u_x, u_y, u_z = 1, 0, 0 end
     local v_x, v_y, v_z = math3d.v_cross(n_x, n_y, n_z, u_x, u_y, u_z)
 
-    local r_in, r_mid, r_out = b.rad * 1.32, b.rad * 1.68, b.rad * 2.08
+    local r_in1, r_out1 = b.rad * 1.30, b.rad * 1.66
+    local r_in2, r_out2 = b.rad * 1.74, b.rad * 2.08
+    local r_mid = b.rad * 1.69
+    local r2_sh = b.rad * b.rad * 0.96
     local step = (math.pi * 2.0) / segs
     local sh_col = pal.shadow_col(col)
-    local pxi, pyi, pzi, pxm, pym, pzm, pxo, pyo, pzo
+    local fill = _G.vdp.fill_rect
+    local step_y = (r_px >= 160) and 3 or ((r_px >= 56) and 2 or 1)
+    local nl = abs(n_x * sdx + n_y * sdy + n_z * sdz)
+
+    local pxi1, pyi1, pzi1, pxo1, pyo1, pzo1
+    local pxi2, pyi2, pzi2, pxo2, pyo2, pzo2
+    local p_dx, p_dy, p_dz
 
     for s = 0, segs do
         local a = (s == segs) and 0 or (s * step)
         local ca, sa = math.cos(a), math.sin(a)
         local dx, dy, dz = u_x * ca + v_x * sa, u_y * ca + v_y * sa, u_z * ca + v_z * sa
 
-        local xi, yi, zi = math3d.world_to_cam(state, b.x + dx * r_in,  b.y + dy * r_in,  b.z + dz * r_in)
-        local xm, ym, zm = math3d.world_to_cam(state, b.x + dx * r_mid, b.y + dy * r_mid, b.z + dz * r_mid)
-        local xo, yo, zo = math3d.world_to_cam(state, b.x + dx * r_out, b.y + dy * r_out, b.z + dz * r_out)
+        local xi1, yi1, zi1 = math3d.world_to_cam(state, b.x + dx * r_in1,  b.y + dy * r_in1,  b.z + dz * r_in1)
+        local xo1, yo1, zo1 = math3d.world_to_cam(state, b.x + dx * r_out1, b.y + dy * r_out1, b.z + dz * r_out1)
+        local xi2, yi2, zi2 = math3d.world_to_cam(state, b.x + dx * r_in2,  b.y + dy * r_in2,  b.z + dz * r_in2)
+        local xo2, yo2, zo2 = math3d.world_to_cam(state, b.x + dx * r_out2, b.y + dy * r_out2, b.z + dz * r_out2)
 
         if s > 0 then
-            local sx0, sy0, sx1, sy1, zm_i = clip_proj_seg(pxi, pyi, pzi, xi, yi, zi, focal, cx_p1, cy_p1)
-            local ox0, oy0, ox1, oy1, zm_o = clip_proj_seg(pxo, pyo, pzo, xo, yo, zo, focal, cx_p1, cy_p1)
-            local z_chk = zm_i or zm_o
-            if z_chk and ((z_chk <= b.cz) == front_pass) then
-                if sx0 then M.draw_line_p2(sx0, sy0, sx1, sy1, sh_col, min_x, min_y, max_x, max_y) end
-                local mx0, my0, mx1, my1 = clip_proj_seg(pxm, pym, pzm, xm, ym, zm, focal, cx_p1, cy_p1)
-                if mx0 then M.draw_line_p2(mx0, my0, mx1, my1, col, min_x, min_y, max_x, max_y) end
-                if ox0 then M.draw_line_p2(ox0, oy0, ox1, oy1, edge_col, min_x, min_y, max_x, max_y) end
-                if r_px >= 24 and s % 2 == 0 then
-                    local rx0, ry0, rx1, ry1 = clip_proj_seg(xi, yi, zi, xo, yo, zo, focal, cx_p1, cy_p1)
-                    if rx0 then M.draw_line_p2(rx0, ry0, rx1, ry1, sh_col, min_x, min_y, max_x, max_y) end
+            local z_chk = (zi1 + zo1 + pzi1 + pzo1) * 0.25
+            if ((z_chk <= b.cz) == front_pass) then
+                local mx = ((p_dx + dx) * 0.5) * r_mid
+                local my = ((p_dy + dy) * 0.5) * r_mid
+                local mz = ((p_dz + dz) * 0.5) * r_mid
+                local proj = mx * sdx + my * sdy + mz * sdz
+                local perp2 = (mx * mx + my * my + mz * mz) - proj * proj
+                local in_shadow = (proj < 0) and (perp2 < r2_sh)
+
+                local c1, c2
+                if in_shadow then
+                    c1, c2 = pal.COL_BLACK, pal.COL_SLATE_0
+                elseif nl > 0.22 or (proj / r_mid) > -0.15 then
+                    c1, c2 = col, edge_col
+                else
+                    c1, c2 = sh_col, col
+                end
+
+                local ax0, ay0, ax1, ay1 = proj_ring_pair(pxi1, pyi1, pzi1, xi1, yi1, zi1, focal, cx_p1, cy_p1)
+                local bx0, by0, bx1, by1 = proj_ring_pair(pxo1, pyo1, pzo1, xo1, yo1, zo1, focal, cx_p1, cy_p1)
+                if ax0 and bx0 then
+                    fill_tri_p2(ax0, ay0, bx0, by0, bx1, by1, c1, step_y, fill, min_x, min_y, max_x, max_y)
+                    fill_tri_p2(ax0, ay0, bx1, by1, ax1, ay1, c1, step_y, fill, min_x, min_y, max_x, max_y)
+                end
+
+                local cx0, cy0, cx1, cy1 = proj_ring_pair(pxi2, pyi2, pzi2, xi2, yi2, zi2, focal, cx_p1, cy_p1)
+                local dx0, dy0, dx1, dy1 = proj_ring_pair(pxo2, pyo2, pzo2, xo2, yo2, zo2, focal, cx_p1, cy_p1)
+                if cx0 and dx0 then
+                    fill_tri_p2(cx0, cy0, dx0, dy0, dx1, dy1, c2, step_y, fill, min_x, min_y, max_x, max_y)
+                    fill_tri_p2(cx0, cy0, dx1, dy1, cx1, cy1, c2, step_y, fill, min_x, min_y, max_x, max_y)
                 end
             end
         end
-        pxi, pyi, pzi = xi, yi, zi
-        pxm, pym, pzm = xm, ym, zm
-        pxo, pyo, pzo = xo, yo, zo
+        pxi1, pyi1, pzi1 = xi1, yi1, zi1
+        pxo1, pyo1, pzo1 = xo1, yo1, zo1
+        pxi2, pyi2, pzi2 = xi2, yi2, zi2
+        pxo2, pyo2, pzo2 = xo2, yo2, zo2
+        p_dx, p_dy, p_dz = dx, dy, dz
     end
 end
 
@@ -222,11 +290,62 @@ local function fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, col, fill, min
     end
 end
 
+local function fill_u_spans_dither(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, col, op, fill_d, min_x, max_x)
+    if not u1a or c < 1e-5 then return end
+    local inv_c = hw / c
+    local lx = max(min_x, floor(sx + u1a * inv_c + 0.5))
+    local rx = min(max_x, floor(sx + u1b * inv_c + 0.5))
+    if rx >= lx then fill_d(lx, y, rx - lx + 1, bh, col, op, 2) end
+    if u2a then
+        local lx2 = max(min_x, floor(sx + u2a * inv_c + 0.5))
+        local rx2 = min(max_x, floor(sx + u2b * inv_c + 0.5))
+        if rx2 >= lx2 then fill_d(lx2, y, rx2 - lx2 + 1, bh, col, op, 2) end
+    end
+end
+
+local TEX_CACHE = {}
+local function get_planet_tex(b)
+    if b.self_lit then return nil end
+    local idx = b.pal_idx
+    if not idx then
+        if b.col == pal.COL_AZURE_1 then idx = 1
+        elseif b.col == pal.COL_VERDANT_2 then idx = 2
+        elseif b.col == pal.COL_CRIMSON_2 then idx = 3
+        elseif b.col == pal.COL_ARCANE_3 then idx = 4
+        elseif b.col == pal.COL_AMBER_2 then idx = 5
+        else idx = 1 end
+    end
+    if TEX_CACHE[idx] ~= nil then return TEX_CACHE[idx] or nil end
+    local vdp = _G.vdp
+    if not vdp or not vdp.draw_thumbnail then TEX_CACHE[idx] = false; return nil end
+    local fs = _G.fs
+    local png_p  = "user://astra/assets/textures/planet_" .. tostring(idx) .. ".png"
+    local simg_p = "user://astra/assets/textures/planet_" .. tostring(idx) .. ".simg"
+    if fs and fs.exists then
+        if fs.exists(simg_p) then
+            TEX_CACHE[idx] = simg_p
+            return simg_p
+        elseif fs.exists(png_p) then
+            if vdp.convert_image then
+                local ok = vdp.convert_image(png_p, simg_p, 2, "fit", false, true)
+                if ok and fs.exists(simg_p) then
+                    TEX_CACHE[idx] = simg_p
+                    return simg_p
+                end
+            end
+            TEX_CACHE[idx] = png_p
+            return png_p
+        end
+    end
+    TEX_CACHE[idx] = "assets/textures/planet_" .. tostring(idx) .. ".png"
+    return TEX_CACHE[idx]
+end
+
 function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local list = state.dist_circles
     if not list or #list == 0 then return end
     local vdp = _G.vdp
-    local fill, draw_rect = vdp.fill_rect, vdp.draw_rect
+    local fill, draw_rect, fill_d = vdp.fill_rect, vdp.draw_rect, vdp.fill_rect_dither
     local min_x, min_y = cx + 2, cy + 2
     local max_x, max_y = cx + cw - 3, cy + view_h - 3
 
@@ -269,51 +388,83 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
                     end
                 end
             else
+                local sdx, sdy, sdz = math3d.v_norm(-b.x, -b.y, -b.z)
                 if b.has_ring and ir >= 5 then
-                    draw_ring_3d_p2(state, b, ir, pal.COL_SILVER, rim_col, false, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y)
+                    draw_ring_3d_p2(state, b, ir, pal.COL_SILVER, rim_col, false, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y, sdx, sdy, sdz)
                 end
 
-                local sdx, sdy, sdz = math3d.v_norm(-b.x, -b.y, -b.z)
                 local slx, sly, slz = math3d.dir_to_cam(state, sdx, sdy, sdz)
-                local band_seed = floor((b.rad or 200) % 7)
+                local tex_ok = false
+                if ir >= 8 and ir <= 260 then
+                    local tex_p = get_planet_tex(b)
+                    if tex_p then
+                        tex_ok = vdp.draw_thumbnail(tex_p, sx - ir, sy - ir, ir * 2, ir * 2, 2) and true or false
+                    end
+                end
 
-                for y = y0, y1, step_y do
-                    local dy = max(-ir, min(ir, y - sy))
-                    local ny = dy / max(1.0, r_raw)
-                    local c2 = max(0.0, 1.0 - ny * ny)
-                    local c = sqrt(c2)
-                    local hw = get_span(ir, dy)
-                    local bh = min(step_y, y1 - y + 1)
-                    if hw >= 1 and bh > 0 then
-                        local x_l, x_r = max(min_x, sx - hw), min(max_x, sx + hw)
-                        if x_r >= x_l then
-                            fill(x_l, y, x_r - x_l + 1, bh, pal.COL_BLACK, 2)
-                            local is_polar = (ir >= 20) and (abs(ny) > 0.85)
-                            local lat_stripe = (ir >= 20) and (floor((ny + 1.0) * 4.5 + band_seed) % 2 == 0)
+                if tex_ok then
+                    for y = y0, y1, step_y do
+                        local dy = max(-ir, min(ir, y - sy))
+                        local ny = dy / max(1.0, r_raw)
+                        local c2 = max(0.0, 1.0 - ny * ny)
+                        local c = sqrt(c2)
+                        local hw = get_span(ir, dy)
+                        local bh = min(step_y, y1 - y + 1)
+                        if hw >= 1 and bh > 0 then
+                            if fill_d then
+                                local p1a, p1b, p2a, p2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, -0.06)
+                                fill_u_spans_dither(p1a, p1b, p2a, p2b, c, sx, hw, y, bh, pal.COL_BLACK, 8, fill_d, min_x, max_x)
+                            end
+                            local u1a, u1b, u2a, u2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, 0.16)
+                            fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, pal.COL_BLACK, fill, min_x, max_x)
 
-                            local s1a, s1b, s2a, s2b = solve_lit_spans(c, c2, ny, slx, sly, slz, -0.18)
-                            fill_u_spans(s1a, s1b, s2a, s2b, c, sx, hw, y, bh, sh_col, fill, min_x, max_x)
-
-                            local m1a, m1b, m2a, m2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.10)
-                            local mid_col = (is_polar and pal.COL_SILVER) or (lat_stripe and base_col or hi_col)
-                            fill_u_spans(m1a, m1b, m2a, m2b, c, sx, hw, y, bh, mid_col, fill, min_x, max_x)
-
-                            local h1a, h1b, h2a, h2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.44)
-                            fill_u_spans(h1a, h1b, h2a, h2b, c, sx, hw, y, bh, is_polar and pal.COL_WHITE or hi_col, fill, min_x, max_x)
-
-                            local nz_l = 0
-                            if (-c * slx + ny * sly + nz_l * slz) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
+                            if (-c * slx + ny * sly) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
                                 fill(sx - hw, y, 1, bh, rim_col, 2)
                             end
-                            if (c * slx + ny * sly + nz_l * slz) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
+                            if (c * slx + ny * sly) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
                                 fill(sx + hw, y, 1, bh, rim_col, 2)
+                            end
+                        end
+                    end
+                else
+                    local band_seed = floor((b.rad or 200) % 7)
+                    for y = y0, y1, step_y do
+                        local dy = max(-ir, min(ir, y - sy))
+                        local ny = dy / max(1.0, r_raw)
+                        local c2 = max(0.0, 1.0 - ny * ny)
+                        local c = sqrt(c2)
+                        local hw = get_span(ir, dy)
+                        local bh = min(step_y, y1 - y + 1)
+                        if hw >= 1 and bh > 0 then
+                            local x_l, x_r = max(min_x, sx - hw), min(max_x, sx + hw)
+                            if x_r >= x_l then
+                                fill(x_l, y, x_r - x_l + 1, bh, pal.COL_BLACK, 2)
+                                local is_polar = (ir >= 20) and (abs(ny) > 0.85)
+                                local lat_stripe = (ir >= 20) and (floor((ny + 1.0) * 4.5 + band_seed) % 2 == 0)
+
+                                local s1a, s1b, s2a, s2b = solve_lit_spans(c, c2, ny, slx, sly, slz, -0.18)
+                                fill_u_spans(s1a, s1b, s2a, s2b, c, sx, hw, y, bh, sh_col, fill, min_x, max_x)
+
+                                local m1a, m1b, m2a, m2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.10)
+                                local mid_col = (is_polar and pal.COL_SILVER) or (lat_stripe and base_col or hi_col)
+                                fill_u_spans(m1a, m1b, m2a, m2b, c, sx, hw, y, bh, mid_col, fill, min_x, max_x)
+
+                                local h1a, h1b, h2a, h2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.44)
+                                fill_u_spans(h1a, h1b, h2a, h2b, c, sx, hw, y, bh, is_polar and pal.COL_WHITE or hi_col, fill, min_x, max_x)
+
+                                if (-c * slx + ny * sly) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
+                                    fill(sx - hw, y, 1, bh, rim_col, 2)
+                                end
+                                if (c * slx + ny * sly) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
+                                    fill(sx + hw, y, 1, bh, rim_col, 2)
+                                end
                             end
                         end
                     end
                 end
 
                 if b.has_ring and ir >= 5 then
-                    draw_ring_3d_p2(state, b, ir, pal.COL_SILVER, rim_col, true, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y)
+                    draw_ring_3d_p2(state, b, ir, pal.COL_SILVER, rim_col, true, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y, sdx, sdy, sdz)
                 end
 
                 -- Surface City / Port Beacon projected onto planet sphere

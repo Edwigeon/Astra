@@ -82,7 +82,7 @@ function M.generate_system_layout(sys_info)
             name = sys_info.name .. " " .. tostring(p),
             x = px, y = py, z = pz,
             orbit_r = orbit_r, ang = ang, omega = omega, radius = rad,
-            col = PPAL[pal_i][1], edge = PPAL[pal_i][2],
+            col = PPAL[pal_i][1], edge = PPAL[pal_i][2], pal_idx = pal_i,
             has_ring = has_ring, has_port = has_port, kind = "planet",
             ring_nx = r_tilt / r_len, ring_ny = 0.94 / r_len, ring_nz = 0.22 / r_len,
             ports = {},
