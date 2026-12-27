@@ -1,0 +1,295 @@
+-- =============================================================================
+-- Astra World Simulation: Orbits, Belts, System Entry, Hyperspace & Save/Load
+-- =============================================================================
+local load_mod = _G._astra_load_mod or require
+local ctrl     = load_mod("data/controls.dat")
+local galaxy   = load_mod("core/galaxy")
+local save     = load_mod("core/save")
+local economy  = load_mod("core/economy")
+local sfx      = load_mod("assets/audio")
+local combat   = load_mod("sim/combat")
+
+local M = {}
+
+local MAX_SUB_SPEED = 60.0
+
+function M.update_belt_stream(state)
+    if state.supercruise then return end
+    local r_sys = math.sqrt(state.px * state.px + state.pz * state.pz)
+    local in_belt = (r_sys >= 8300 and r_sys <= 19800 and math.abs(state.py) < 280)
+    if not in_belt then
+        for _, nb in ipairs(state.nav_list or {}) do
+            if nb.kind == "belt" then
+                local dx, dy, dz = nb.x - state.px, nb.y - state.py, nb.z - state.pz
+                if (dx * dx + dy * dy + dz * dz) < (650 * 650) then in_belt = true; break end
+            end
+        end
+    end
+    if not in_belt then return end
+
+    state.belt_rocks = state.belt_rocks or {}
+    local rocks = state.belt_rocks
+    local seed_base = (state.sys_id or 1) * 9973
+    for i = 1, 18 do
+        local a = rocks[i]
+        local need_spawn = (a == nil)
+        if a then
+            local dx, dy, dz = a.x - state.px, a.y - state.py, a.z - state.pz
+            if (dx * dx + dy * dy + dz * dz) > (240 * 240) then need_spawn = true end
+        end
+        if need_spawn then
+            local h1 = ((seed_base + i * 7919) % 1000) / 1000.0
+            local h2 = ((seed_base + i * 4871) % 1000) / 1000.0
+            local ang = (h1 * 6.283185) + (state.time or 0) * 0.1
+            local rad = 55.0 + h2 * 135.0
+            rocks[i] = {
+                x = state.px + math.cos(ang) * rad,
+                y = state.py + (h1 - 0.5) * 70.0,
+                z = state.pz + math.sin(ang) * rad,
+                rx = h1 * 6.0, ry = h2 * 6.0,
+                vrx = 0.25 + h1 * 0.3, vry = 0.35 + h2 * 0.3, hp = 30,
+            }
+        end
+    end
+end
+
+function M.update_orbits(state, dt)
+    local soi_body = nil
+    local old_sx, old_sy, old_sz = 0, 0, 0
+
+    if not state.supercruise then
+        if state.near_station and (state.station_dist or 999999) < 280.0 then
+            soi_body = state.near_station
+        elseif state.near_planet and (state.planet_alt or 999999) < 1400.0 then
+            soi_body = state.near_planet
+        end
+        if soi_body then
+            old_sx, old_sy, old_sz = soi_body.x, soi_body.y, soi_body.z
+            state.soi_name = soi_body.name
+        else
+            state.soi_name = nil
+        end
+    else
+        state.soi_name = nil
+    end
+
+    for _, pl in ipairs(state.planets or {}) do
+        if pl.orbit_r and pl.omega then
+            pl.ang = (pl.ang + pl.omega * dt) % 6.2831853
+            pl.x = math.cos(pl.ang) * pl.orbit_r
+            pl.z = math.sin(pl.ang) * pl.orbit_r
+        end
+    end
+
+    for _, st in ipairs(state.stations or {}) do
+        local pl = st.pl_idx and state.planets and state.planets[st.pl_idx]
+        if pl and st.local_r and st.local_omega then
+            st.local_ang = (st.local_ang + st.local_omega * dt) % 6.2831853
+            st.x = pl.x + math.cos(st.local_ang) * st.local_r
+            st.y = pl.y + (st.local_y or 15)
+            st.z = pl.z + math.sin(st.local_ang) * st.local_r
+        end
+    end
+
+    for _, a in ipairs(state.asteroids or {}) do
+        if a.orbit_r and a.omega then
+            a.ang = (a.ang + a.omega * dt) % 6.2831853
+            a.x = math.cos(a.ang) * a.orbit_r
+            a.z = math.sin(a.ang) * a.orbit_r
+        end
+        a.rx = a.rx + a.vrx * dt
+        a.ry = a.ry + a.vry * dt
+    end
+
+    for _, nb in ipairs(state.nav_list or {}) do
+        if nb.kind == "belt" and nb.orbit_r and nb.omega then
+            nb.ang = (nb.ang + nb.omega * dt) % 6.2831853
+            nb.x = math.cos(nb.ang) * nb.orbit_r
+            nb.z = math.sin(nb.ang) * nb.orbit_r
+        end
+    end
+
+    if soi_body then
+        state.px = state.px + (soi_body.x - old_sx)
+        state.py = state.py + (soi_body.y - old_sy)
+        state.pz = state.pz + (soi_body.z - old_sz)
+    end
+end
+
+function M.cycle_nav(state, dir)
+    if not state.nav_list or #state.nav_list == 0 then return end
+    local n = #state.nav_list
+    state.nav_idx = ((state.nav_idx - 1 + (dir or 1)) % n) + 1
+    local tgt = state.nav_list[state.nav_idx]
+    if tgt then
+        state.msg = "NAV LOCK: " .. tgt.name:upper()
+        state.msg_t = 1.6
+        sfx.play_sfx(state, "nav_lock")
+    end
+end
+
+function M.enter_system(state, sys_id)
+    state.sys_id = sys_id
+    local sys_info = state.galaxy[sys_id]
+    local layout = galaxy.generate_system_layout(sys_info)
+
+    state.star = layout.star
+    state.planets = layout.planets
+    state.stations = layout.stations
+    state.asteroids = layout.asteroids
+    state.nav_list = layout.nav_bodies or {}
+    state.nav_idx = 1
+    for idx, b in ipairs(state.nav_list) do
+        if b.kind == "planet" and idx > 2 then state.nav_idx = idx; break
+        elseif b.kind == "citadel" then state.nav_idx = idx end
+    end
+
+    state.enemies, state.bolts, state.shards, state.belt_rocks = {}, {}, {}, {}
+    state.near_planet, state.planet_alt = nil, 0
+    state.near_station, state.station_dist = nil, 99999
+    state.heat, state.supercruise = 0, false
+    state.flight_assist = (state.flight_assist ~= false)
+    state.cur_speed = 8.0
+    state.throttle = 8.0 / MAX_SUB_SPEED
+    state.sc_throttle = 0.85
+    state.sc_overshoot, state.stop_dist, state.accel_rate = false, 0, 0
+    state.soi_name = nil
+
+    local st1 = state.stations[1]
+    if st1 then
+        state.px, state.py, state.pz = st1.x, st1.y, st1.z - 62
+        state.near_station, state.station_dist = st1, 62.0
+    else
+        state.px, state.py, state.pz = 0, 0, -1400
+    end
+    state.rx, state.ry, state.rz = 1, 0, 0
+    state.ux, state.uy, state.uz = 0, 1, 0
+    state.fx, state.fy, state.fz = 0, 0, 1
+    state.vx, state.vy, state.vz = 0, 0, 8.0
+    state.vel_x, state.vel_y, state.vel_z = 0, 0, 8.0
+    state.speed = 8.0
+
+    combat.spawn_wave(state, 1)
+    state.msg = "ARRIVED: " .. sys_info.name:upper()
+    state.msg_t = 2.6
+end
+
+function M.reset_game(state)
+    state.phase = "PLAY"
+    state.galaxy_seed = galaxy.DEFAULT_SEED
+    state.galaxy = galaxy.build_galaxy(state.galaxy_seed)
+    state.target_sys_id = 2
+    state.map_open, state.help_open = false, false
+    state.autodock, state.dock_tab, state.dock_cursor = nil, 1, 1
+    state.warp_t = 0
+    state.ship_id = "talon"
+    state.upgrades = {}
+    state.max_fuel = economy.get_max_fuel(state)
+    state.fuel = state.max_fuel
+    state.credits = 250
+    state.hull = economy.get_max_hull(state)
+    state.shield = economy.get_max_shield(state)
+    state.energy, state.score = 100, 0
+    state.cargo, state.missions, state.discovered, state.bounties, state.reputation = {}, {}, {}, {}, {}
+    state.fire_cd, state.laser_flash, state.hurt_flash = 0, 0, 0
+
+    M.enter_system(state, 1)
+    save.save_game(state)
+end
+
+function M.continue_game(state)
+    local snap = save.load_snapshot()
+    if not snap then M.reset_game(state); return end
+    state.phase = "PLAY"
+    state.galaxy_seed = snap.galaxy_seed or galaxy.DEFAULT_SEED
+    state.galaxy = galaxy.build_galaxy(state.galaxy_seed)
+    state.sys_id = math.max(1, math.min(#state.galaxy, snap.sys_id or 1))
+    state.target_sys_id = math.max(1, math.min(#state.galaxy, snap.target_sys_id or 2))
+    state.map_open, state.help_open = false, false
+    state.autodock, state.dock_tab, state.dock_cursor = nil, 1, 1
+    state.warp_t = 0
+    state.credits = snap.credits or 250
+    state.ship_id = snap.ship_id or "talon"
+    state.upgrades = snap.upgrades or {}
+    state.max_fuel = economy.get_max_fuel(state)
+    state.fuel = math.min(state.max_fuel, snap.fuel or state.max_fuel)
+    state.score = snap.score or 0
+    state.wave = snap.wave or 1
+    state.hull = math.min(economy.get_max_hull(state), snap.hull or economy.get_max_hull(state))
+    state.shield = math.min(economy.get_max_shield(state), snap.shield or economy.get_max_shield(state))
+    state.energy = 100
+    state.cargo = snap.cargo or {}
+    state.missions = snap.missions or {}
+    state.discovered = snap.discovered or {}
+    state.bounties = snap.bounties or {}
+    state.reputation = snap.reputation or {}
+    if snap.settings then
+        state.settings = state.settings or {}
+        state.settings.mouse_sens = snap.settings.mouse_sens or 1.0
+        state.settings.invert_pitch = snap.settings.invert_pitch == true
+        state.settings.deadzone = snap.settings.deadzone or 0.08
+        state.settings.gamepad = snap.settings.gamepad == true
+        state.muted = snap.settings.muted == true
+        state.show_perf = snap.settings.show_perf ~= false
+        state.mouse_flight = snap.settings.mouse_flight ~= false
+        state.orbital_lines = snap.settings.orbital_lines ~= false
+        state.settings.binds = ctrl.clone_binds(snap.settings.binds)
+    end
+
+    M.enter_system(state, state.sys_id)
+    if snap.docked then
+        local st = state.stations[1]
+        if snap.docked_station_name then
+            for _, s in ipairs(state.stations or {}) do
+                if s.name == snap.docked_station_name then st = s; break end
+            end
+        end
+        if st then
+            state.phase = "DOCKED"
+            state.docked_station, state.near_station = st, st
+            state.px, state.py, state.pz = st.x, st.y, st.z - 42
+            state.speed, state.cur_speed = 0, 0
+        end
+    end
+    state.msg = "COMMANDER LOG RESTORED"
+    state.msg_t = 2.0
+end
+
+function M.try_warp_jump(state)
+    if state.phase ~= "PLAY" then return end
+    if not state.target_sys_id or state.target_sys_id == state.sys_id then
+        state.msg = "SELECT TARGET ON MAP [G]"
+        state.msg_t = 1.5
+        return
+    end
+    local cur = state.galaxy[state.sys_id]
+    local dst = state.galaxy[state.target_sys_id]
+    if not cur or not dst then return end
+    local jump_id = state.target_sys_id
+    local d_ly = galaxy.dist_ly(cur, dst)
+    if d_ly > state.fuel then
+        local route, _, reachable = galaxy.find_route(state.galaxy, state.sys_id, state.target_sys_id, state.max_fuel or 14.0)
+        if reachable and route and #route >= 2 then
+            local hop = state.galaxy[route[2]]
+            local hop_d = galaxy.dist_ly(cur, hop)
+            if hop_d <= state.fuel then
+                jump_id, dst, d_ly = route[2], hop, hop_d
+            end
+        end
+    end
+    if d_ly > state.fuel then
+        state.msg = string.format("INSUFFICIENT FUEL (%.1f LY)", d_ly)
+        state.msg_t = 1.6
+        return
+    end
+    state.fuel = math.max(0, state.fuel - d_ly)
+    state.target_sys_id = jump_id
+    state.map_open, state.autodock = false, nil
+    state.warp_t, state.supercruise = 1.35, false
+    sfx.play_sfx(state, "warp")
+    if _G.vdp and _G.vdp.shake_screen then pcall(_G.vdp.shake_screen, 3, 280) end
+    state.msg = "HYPERSPACE JUMP -> " .. dst.name:upper()
+    state.msg_t = 1.4
+end
+
+return M

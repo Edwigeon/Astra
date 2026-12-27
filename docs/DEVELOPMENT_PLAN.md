@@ -17,8 +17,8 @@
 | :--- | :---: | :--- |
 | **M1 — Clean `Astra` Baseline** | **DONE** | Renamed to `user/astra/`, fixed module loader / audio SFX / screen shake, added mouse-wheel throttle, right-click nav lock, gamepad bindings, `[H]` Help & Settings, and persistent save/load (`save.lua`). |
 | **M2 — 2.5D Cockpits, Gauges, Orbits & LOD** | **DONE** | Per-ship 2.5D parallax cockpits (`cockpit.lua`), accurate gauges/navball/scanner/target hologram, smooth connected 1px Plane 2 orbital lines & `[1]`/`[2]` translucent drawers (`hud.lua`), Coriolis/Outpost/Atlas/Valkyrie meshes (`meshes.lua`), multi-tier render distances & streamed belts. |
-| **M3 — Auto-Dock & Economy Core** | **NEXT** | Auto-Docking Computer + slot alignment, 5-tab Starport Terminal (`Services`, `Market`, `Missions`, `Outfitting`, `Shipyard` with live cockpit swap), multi-hop Galaxy Route Planner. |
-| **M4 — Mining, Combat & Exploration** | **PLANNED** | Streamed asteroid mining + cargo scoop, contextual NPC traffic & tactical combat (lead pip, missiles, bounties), star fuel scooping & cartography scanning. |
+| **M3 — Auto-Dock & Economy Core** | **DONE** | Auto-Docking Computer + Plane 2 alignment corridor (`sim_world.lua`, `hud.lua`), 5-tab Starport Terminal (`starport.lua`: Services, 9-commodity Market, Missions, Outfit, Shipyard with 3D wireframe preview), and Dijkstra multi-hop Galaxy Route Planner (`galaxy.lua`, `overlays.lua`). |
+| **M4 — Mining, Combat & Exploration** | **NEXT** | Streamed asteroid mining + cargo scoop, contextual NPC traffic & tactical combat (lead pip, missiles, bounties), star fuel scooping & cartography scanning. |
 | **M5 — Soundscape & Hardening** | **PLANNED** | Full Lanthorn-PSG audio + optional `.lpsq` music, cycle/heap profiling (`<420K / 600K`), balance & QA pass. |
 
 ---

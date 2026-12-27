@@ -1,0 +1,18 @@
+-- =============================================================================
+-- Astra 3D Mesh Asset: Station Low-LOD Cube
+-- =============================================================================
+local load_mod = _G._astra_load_mod or require
+local pal      = load_mod("data/palette.dat")
+
+local s = 7.5
+local v = {
+    {-s,-s,-s}, { s,-s,-s}, { s, s,-s}, {-s, s,-s},
+    {-s,-s, s}, { s,-s, s}, { s, s, s}, {-s, s, s},
+}
+local f = {
+    {1, 3, 2}, {1, 4, 3}, {5, 6, 7}, {5, 7, 8},
+    {1, 2, 6}, {1, 6, 5}, {4, 8, 7}, {4, 7, 3},
+    {1, 5, 8}, {1, 8, 4}, {2, 3, 7}, {2, 7, 6},
+}
+
+return { v = v, f = f, col = pal.COL_SLATE_2, edge = pal.COL_CYAN }

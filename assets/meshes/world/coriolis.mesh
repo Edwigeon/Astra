@@ -1,0 +1,37 @@
+-- =============================================================================
+-- Astra 3D Mesh Asset: Coriolis Starport
+-- =============================================================================
+local load_mod = _G._astra_load_mod or require
+local pal      = load_mod("data/palette.dat")
+
+local r = 9.0
+local d = r * 0.92
+local v, f = {}, {}
+local segs = 8
+
+for i = 0, segs - 1 do
+    local a = (i / segs) * 6.283185 + 0.392699
+    v[#v + 1] = { math.cos(a) * r, math.sin(a) * r, -d * 0.55 }
+end
+for i = 0, segs - 1 do
+    local a = (i / segs) * 6.283185 + 0.392699
+    v[#v + 1] = { math.cos(a) * (r * 1.18), math.sin(a) * (r * 1.18), 0 }
+end
+for i = 0, segs - 1 do
+    local a = (i / segs) * 6.283185 + 0.392699
+    v[#v + 1] = { math.cos(a) * r, math.sin(a) * r, d * 0.55 }
+end
+v[25] = { 0, 0, -d * 0.65 }
+v[26] = { 0, 0,  d * 0.65 }
+
+for i = 1, segs do
+    local ni = (i % segs) + 1
+    f[#f + 1] = { 25, ni, i }
+    f[#f + 1] = { i, ni, 8 + ni }
+    f[#f + 1] = { i, 8 + ni, 8 + i }
+    f[#f + 1] = { 8 + i, 8 + ni, 16 + ni }
+    f[#f + 1] = { 8 + i, 16 + ni, 16 + i }
+    f[#f + 1] = { 26, 16 + i, 16 + ni }
+end
+
+return { v = v, f = f, col = pal.COL_SLATE_2, edge = pal.COL_CYAN }

@@ -34,7 +34,6 @@ function M.world_to_cam(state, wx, wy, wz)
     return cx, cy, cz
 end
 
--- Rotation-only transform for directional vectors & infinite skybox
 function M.dir_to_cam(state, dx, dy, dz)
     local cx = dx * state.rx + dy * state.ry + dz * state.rz
     local cy = -(dx * state.ux + dy * state.uy + dz * state.uz)

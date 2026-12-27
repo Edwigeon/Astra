@@ -80,10 +80,12 @@ function M.build_snapshot(state)
             mouse_sens = (state.settings and state.settings.mouse_sens) or 1.0,
             invert_pitch = (state.settings and state.settings.invert_pitch) == true,
             deadzone = (state.settings and state.settings.deadzone) or 0.08,
+            gamepad = (state.settings and state.settings.gamepad) == true,
             muted = state.muted == true,
             show_perf = state.show_perf ~= false,
             mouse_flight = state.mouse_flight ~= false,
             orbital_lines = state.orbital_lines ~= false,
+            binds = state.settings and state.settings.binds or nil,
         },
     }
 end

@@ -1,0 +1,29 @@
+-- =============================================================================
+-- Astra Commodities & Ship Outfitting Upgrades Catalog
+-- =============================================================================
+local M = {}
+
+M.COMMODITIES = {
+    { id = "food",        name = "FOOD",        base = 22,  prod = "Agricultural", dem = "Mining" },
+    { id = "raw_ore",     name = "RAW ORE",     base = 34,  prod = "Mining",       dem = "Industrial" },
+    { id = "metals",      name = "METALS",      base = 58,  prod = "Mining",       dem = "High-Tech" },
+    { id = "alloys",      name = "ALLOYS",      base = 92,  prod = "Industrial",   dem = "High-Tech" },
+    { id = "machinery",   name = "MACHINERY",   base = 135, prod = "Industrial",   dem = "Mining" },
+    { id = "electronics", name = "ELECTRONICS", base = 185, prod = "High-Tech",    dem = "Industrial" },
+    { id = "medicine",    name = "MEDICINE",    base = 150, prod = "High-Tech",    dem = "Agricultural" },
+    { id = "luxuries",    name = "LUXURIES",    base = 240, prod = "Agricultural", dem = "Corporate" },
+    { id = "contraband",  name = "CONTRABAND",  base = 320, prod = "Anarchy",      dem = "Democracy" },
+}
+
+M.UPGRADES = {
+    { id = "weapon",   name = "WEAPON",     opts = { "PULSE LASER", "BEAM LASER", "MINING LASER" }, prices = { 0, 650, 520 } },
+    { id = "missile",  name = "MISSILES",   opts = { "NONE", "SEEKER RACK" },                      prices = { 0, 780 } },
+    { id = "shield",   name = "SHIELD GEN", opts = { "MK1 (+0%)", "MK2 (+35%)", "MK3 (+75%)" },    prices = { 0, 540, 1280 } },
+    { id = "hull",     name = "HULL ARMOR", opts = { "LIGHT (+0%)", "REINF (+40%)", "MIL (+80%)" },prices = { 0, 480, 1150 } },
+    { id = "cargo",    name = "CARGO RACK", opts = { "STD (+0T)", "EXP (+8T)", "HVY (+16T)" },     prices = { 0, 380, 920 } },
+    { id = "fsd",      name = "FSD DRIVE",  opts = { "STD (+0 LY)", "A-RATED (+6 LY)" },            prices = { 0, 860 } },
+    { id = "scoop",    name = "FUEL SCOOP", opts = { "NONE", "CORONA SCOOP" },                     prices = { 0, 420 } },
+    { id = "autodock", name = "AUTODOCK",   opts = { "MANUAL", "AUTO-DOCK MK1" },                  prices = { 0, 260 } },
+}
+
+return M

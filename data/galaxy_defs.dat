@@ -1,0 +1,30 @@
+-- =============================================================================
+-- Astra Procedural Galaxy Data Tables
+-- =============================================================================
+local load_mod = _G._astra_load_mod or require
+local pal      = load_mod("data/palette.dat")
+
+local M = {}
+
+M.NUM_SYSTEMS  = 64
+M.DEFAULT_SEED = 513429
+
+M.SYL_A = { "la","za","di","ri","ka","ve","th","or","ae","cy","xe","so","va","ny","ko","el" }
+M.SYL_B = { "on","ve","ed","ra","lo","is","ar","os","en","ul","ir","an","ex","or","ia","us" }
+M.SYL_C = { "","","","ce","a","s","n","x"," Prime"," IV"," IX","" }
+
+M.ECONOMIES = { "Agricultural", "Industrial", "Mining", "High-Tech" }
+M.GOVS      = { "Corporate", "Democracy", "Anarchy" }
+M.STAR_COLS = { pal.COL_GOLD, pal.COL_CYAN, pal.COL_CRIMSON_3, pal.COL_WHITE }
+
+M.PLANET_PAL = {
+    { pal.COL_AZURE_1,   pal.COL_CYAN },
+    { pal.COL_VERDANT_2, pal.COL_VERDANT_3 },
+    { pal.COL_CRIMSON_2, pal.COL_GOLD },
+    { pal.COL_ARCANE_3,  pal.COL_WHITE },
+    { pal.COL_AMBER_2,   pal.COL_GOLD },
+}
+
+M.STAR_COLORS = { pal.COL_WHITE, pal.COL_CYAN, pal.COL_GOLD, pal.COL_CRIMSON_3, pal.COL_ARCANE_3 }
+
+return M

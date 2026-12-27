@@ -1,7 +1,5 @@
 -- =============================================================================
--- Astra Audio (Lanthorn PSG SFX)
--- Native signature: audio.play_sfx(name, freq, vol [0..1], pan [-1..1], priority [0..255])
--- Native signature: audio.play_note(channel, patch, note, duration, vol [0..1], pan [-1..1])
+-- Astra Audio Assets (Lanthorn PSG SFX)
 -- =============================================================================
 local M = {}
 
