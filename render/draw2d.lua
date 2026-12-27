@@ -207,8 +207,8 @@ local function draw_ring_3d_p2(state, b, r_px, col, edge_col, front_pass, focal,
 
                 local c1, c2
                 if in_shadow then
-                    c1, c2 = pal.COL_BLACK, pal.COL_SLATE_0
-                elseif nl > 0.22 or (proj / r_mid) > -0.15 then
+                    c1, c2 = pal.COL_BLACK, pal.COL_BLACK
+                elseif nl > 0.14 or (proj / r_mid) > -0.35 then
                     c1, c2 = col, edge_col
                 else
                     c1, c2 = sh_col, col
@@ -320,7 +320,7 @@ local function get_planet_tex(b)
     if not vdp or not vdp.draw_thumbnail then TEX_CACHE[idx] = false; return nil end
     local fs = _G.fs
     local png_p  = "user://astra/assets/textures/planet_" .. tostring(idx) .. ".png"
-    local simg_p = "user://astra/assets/textures/planet_" .. tostring(idx) .. ".simg"
+    local simg_p = "user://astra/assets/textures/planet_v2_" .. tostring(idx) .. ".simg"
     if fs and fs.exists then
         if fs.exists(simg_p) then
             TEX_CACHE[idx] = simg_p

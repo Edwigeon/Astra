@@ -67,7 +67,7 @@ function M.draw_orbital_lines_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                         local mx, my = (sx0 + sx1) * 0.5 - star_sx, (sy0 + sy1) * 0.5 - star_sy
                         if (mx * mx + my * my) < (star_r_px * star_r_px * 0.9) then occluded = true end
                     end
-                    if not occluded then
+                    if not occluded and mid_z >= 140.0 then
                         draw_seg(sx0, sy0, sx1, sy1, (star_cz > 0 and mid_z > star_cz) and col_far or col_near, min_x, min_y, max_x, max_y)
                     end
                 end
