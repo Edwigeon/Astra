@@ -151,7 +151,8 @@ function M.handle_key(state, win, key, is_special, on_quit)
     elseif not is_special and nk == "t" then state.show_perf = not state.show_perf
     elseif not is_special and nk == "n" then state.muted = not state.muted
     elseif not is_special and nk == "f" then
-        if ui and ui.set_game_mode and win then ui.set_game_mode(not (win.fullscreen == true), win)
+        state.user_windowed = not state.user_windowed
+        if ui and ui.set_game_mode and win then ui.set_game_mode(not state.user_windowed, win)
         elseif win and win.toggle_fullscreen then win:toggle_fullscreen() end
     end
 end

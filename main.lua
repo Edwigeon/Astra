@@ -72,12 +72,14 @@ local state = state_m.new()
 if _G.desktop and _G.desktop.running and ui and ui.create_window then
     local win = ui.create_window({
         title = "Astra",
-        x = 80, y = 32, w = 560, h = 360,
+        x = 0, y = 0, w = 720, h = 432,
         min_w = 340, min_h = 240,
         resizable = true,
+        frameless = true,
         game_mode = true,
     })
     elite_app.win = win
+    if ui.set_game_mode then ui.set_game_mode(true, win) end
 
     local function on_quit()
         if win and win.close then pcall(win.close, win) end
@@ -96,6 +98,9 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
 
     win.on_60hz_frame = function(w)
         f60 = f60 + 1
+        if not state.user_windowed and ui.set_game_mode and ui.is_game_mode and not ui.is_game_mode() then
+            ui.set_game_mode(true, w)
+        end
         local cx, cy, cw, ch = w:client_rect()
         input_m.poll_gamepad(state)
         input_m.update_mouse_flight(state, cx, cy, cw, ch)
