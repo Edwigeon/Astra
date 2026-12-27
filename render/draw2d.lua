@@ -327,33 +327,53 @@ local function fill_2x2_clipped(fa, fb, fc, fd, la, lb, lc, ld, c, sx, hw, y, bh
 end
 
 local VRAM_TEX = {}
+local LAST_3D_STATUS = "INIT"
+
+function M.get_3d_status()
+    return LAST_3D_STATUS
+end
+
 local function get_vram_tex(key, png_name, simg_name)
     local cached = VRAM_TEX[key]
     if cached ~= nil then return cached or nil end
     local vdp = _G.vdp
-    if not vdp or not vdp.load_texture or not vdp.draw_tri_tex or not vdp.clear_zbuffer then
-        VRAM_TEX[key] = false
-        return nil
-    end
+    if not vdp then LAST_3D_STATUS = "NO_VDP"; VRAM_TEX[key] = false; return nil end
+    if not vdp.load_texture then LAST_3D_STATUS = "NO_LOADTEX"; VRAM_TEX[key] = false; return nil end
+    if not vdp.draw_tri_tex then LAST_3D_STATUS = "NO_TRITEX"; VRAM_TEX[key] = false; return nil end
+    if not vdp.clear_zbuffer then LAST_3D_STATUS = "NO_ZBUF"; VRAM_TEX[key] = false; return nil end
+
     local fs = _G.fs
     local base = "user://astra/assets/textures/"
-    local path = base .. png_name
+    local png_p = base .. png_name
+    local simg_p = base .. "v2_" .. simg_name
+    local try_paths = {}
+
     if fs and fs.exists then
-        local sp = base .. simg_name
-        if fs.exists(sp) then
-            path = sp
-        elseif fs.exists(path) and vdp.convert_image then
-            local ok = vdp.convert_image(path, sp, 2, "fit", false, true)
-            if ok and fs.exists(sp) then path = sp end
-        elseif not fs.exists(path) then
-            path = "assets/textures/" .. png_name
+        if fs.exists(simg_p) then
+            try_paths[#try_paths + 1] = simg_p
+        elseif fs.exists(png_p) then
+            if vdp.convert_image then
+                pcall(vdp.convert_image, png_p, simg_p)
+                if fs.exists(simg_p) then try_paths[#try_paths + 1] = simg_p end
+            end
+            try_paths[#try_paths + 1] = png_p
         end
-    else
-        path = "assets/textures/" .. png_name
     end
-    local tid = vdp.load_texture(path)
-    VRAM_TEX[key] = tid or false
-    return tid
+    try_paths[#try_paths + 1] = "assets/textures/" .. png_name
+
+    local last_err = "NONE"
+    for _, p in ipairs(try_paths) do
+        local ok, tid, err = pcall(vdp.load_texture, p)
+        if ok and tid then
+            VRAM_TEX[key] = tid
+            LAST_3D_STATUS = "OK:" .. tostring(tid)
+            return tid
+        end
+        last_err = tostring(err or tid or "nil")
+    end
+    LAST_3D_STATUS = "ERR:" .. last_err:sub(1, 18)
+    VRAM_TEX[key] = false
+    return nil
 end
 
 local Z_SCALE = 0.01

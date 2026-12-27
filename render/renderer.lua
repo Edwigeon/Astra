@@ -204,10 +204,11 @@ function M.draw_frame(state, cx, cy, cw, ch)
     if sys and sys.memory_used then p.mem_kb = floor(sys.memory_used() / 1024) end
     if state.show_perf then
         local pct = floor((p.cyc_avg * 100) / 600000)
-        vdp.fill_rect(cx + 10, cy + 10, 152, 26, pal.COL_BLACK, 2)
-        vdp.draw_rect(cx + 10, cy + 10, 152, 26, pal.COL_SLATE_3, 2)
+        vdp.fill_rect(cx + 10, cy + 10, 152, 36, pal.COL_BLACK, 2)
+        vdp.draw_rect(cx + 10, cy + 10, 152, 36, pal.COL_SLATE_3, 2)
         vdp.draw_text(string.format("FPS:%2d  MEM:%dK", p.fps, p.mem_kb), cx + 14, cy + 13, 1, pal.COL_CYAN, 2)
         vdp.draw_text(string.format("RND:%3dK/600K(%2d%%)", floor(p.cyc_avg / 1000), pct), cx + 14, cy + 24, 1, pal.COL_VERDANT_3, 2)
+        vdp.draw_text("3D:" .. tostring(draw2d.get_3d_status()), cx + 14, cy + 35, 1, pal.COL_GOLD, 2)
     end
 end
 
