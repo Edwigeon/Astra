@@ -405,10 +405,10 @@ local function draw_ring_3d_tex(state, b, r_px, focal, cx_p1, cy_p1, sdx, sdy, s
 
         local xi, yi, zi = math3d.world_to_cam(state, b.x + dx * r_in,  b.y + dy * r_in,  b.z + dz * r_in)
         local xo, yo, zo = math3d.world_to_cam(state, b.x + dx * r_out, b.y + dy * r_out, b.z + dz * r_out)
-        local sxi = (zi >= 1.0) and ((cx_p1 + (xi / zi) * focal) * 3.0) or nil
-        local syi = (zi >= 1.0) and ((cy_p1 + (yi / zi) * focal) * 3.0) or nil
-        local sxo = (zo >= 1.0) and ((cx_p1 + (xo / zo) * focal) * 3.0) or nil
-        local syo = (zo >= 1.0) and ((cy_p1 + (yo / zo) * focal) * 3.0) or nil
+        local sxi = (zi >= 1.0) and (cx_p1 + (xi / zi) * focal) or nil
+        local syi = (zi >= 1.0) and (cy_p1 + (yi / zi) * focal) or nil
+        local sxo = (zo >= 1.0) and (cx_p1 + (xo / zo) * focal) or nil
+        local syo = (zo >= 1.0) and (cy_p1 + (yo / zo) * focal) or nil
 
         if s > 0 and sxi and sxo and psxi and psxo then
             local mx = ((p_dx + dx) * 0.5) * r_mid
@@ -420,8 +420,8 @@ local function draw_ring_3d_tex(state, b, r_px, focal, cx_p1, cy_p1, sdx, sdy, s
             local band = in_shadow and 0 or ((nl > 0.14 or (proj / r_mid) > -0.35) and 6 or 3)
 
             local zi_s, zo_s, pzi_s, pzo_s = zi * Z_SCALE, zo * Z_SCALE, pzi * Z_SCALE, pzo * Z_SCALE
-            draw_tri_tex(psxi, psyi, pzi_s, 0.0, 0.0, psxo, psyo, pzo_s, 1.0, 0.0, sxo, syo, zo_s, 1.0, 1.0, ring_tex, band, 2, 15, false, false)
-            draw_tri_tex(psxi, psyi, pzi_s, 0.0, 0.0, sxo, syo, zo_s, 1.0, 1.0, sxi, syi, zi_s, 0.0, 1.0, ring_tex, band, 2, 15, false, false)
+            draw_tri_tex(psxi, psyi, pzi_s, 0.0, 0.0, psxo, psyo, pzo_s, 1.0, 0.0, sxo, syo, zo_s, 1.0, 1.0, ring_tex, band, 1, 15, false, false)
+            draw_tri_tex(psxi, psyi, pzi_s, 0.0, 0.0, sxo, syo, zo_s, 1.0, 1.0, sxi, syi, zi_s, 0.0, 1.0, ring_tex, band, 1, 15, false, false)
         end
         pxi, pyi, pzi, psxi, psyi = xi, yi, zi, sxi, syi
         pxo, pyo, pzo, psxo, psyo = xo, yo, zo, sxo, syo
@@ -457,8 +457,8 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
             local cx_v, cy_v, cz_v = math3d.world_to_cam(state, b.x + wx, b.y + wy, b.z + wz)
             SP_X[idx], SP_Y[idx], SP_Z[idx] = cx_v, cy_v, cz_v
             if cz_v >= 1.0 then
-                SP_SX[idx] = (cx_p1 + (cx_v / cz_v) * focal) * 3.0
-                SP_SY[idx] = (cy_p1 + (cy_v / cz_v) * focal) * 3.0
+                SP_SX[idx] = cx_p1 + (cx_v / cz_v) * focal
+                SP_SY[idx] = cy_p1 + (cy_v / cz_v) * focal
             else
                 SP_SX[idx] = false
             end
@@ -485,7 +485,7 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                 SP_SX[ia], SP_SY[ia], z0 * Z_SCALE, SP_U[ia], SP_V[ia],
                 SP_SX[ib], SP_SY[ib], z1 * Z_SCALE, SP_U[ib], SP_V[ib],
                 SP_SX[ic], SP_SY[ic], z2 * Z_SCALE, SP_U[ic], SP_V[ic],
-                tex_id, band, 2, 15, false, false
+                tex_id, band, 1, 15, false, false
             )
         end
     end

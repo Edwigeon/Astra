@@ -75,7 +75,7 @@ function M.draw_3d_segment(state, ax, ay, az, bx, by, bz, col, focal, cx_p1, cy_
     local sy1 = floor(cy_p1 + (y1 / z1) * focal + 0.5)
     local vdp = _G.vdp
     if vdp and vdp.draw_line_z and vdp.clear_zbuffer then
-        vdp.draw_line_z(sx0, sy0, z0, sx1, sy1, z1, col, 6, 1)
+        vdp.draw_line_z(sx0, sy0, z0 * 0.01, sx1, sy1, z1 * 0.01, col, 6, 1)
     else
         M.draw_line_p1(sx0, sy0, sx1, sy1, col, min_x, min_y, max_x, max_y)
     end
@@ -195,11 +195,12 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
         local draw_tri, draw_line_z = vdp.draw_tri, vdp.draw_line_z
         for i = 1, fcount do
             local f = face_sort[i]
-            draw_tri(f.x1, f.y1, f.z1, f.x2, f.y2, f.z2, f.x3, f.y3, f.z3, f.col, f.band, 1, 15, false)
+            local z1s, z2s, z3s = f.z1 * 0.01, f.z2 * 0.01, f.z3 * 0.01
+            draw_tri(f.x1, f.y1, z1s, f.x2, f.y2, z2s, f.x3, f.y3, z3s, f.col, f.band, 1, 15, false)
             if draw_line_z then
-                draw_line_z(f.x1, f.y1, f.z1, f.x2, f.y2, f.z2, edge_col, 6, 1)
-                draw_line_z(f.x2, f.y2, f.z2, f.x3, f.y3, f.z3, edge_col, 6, 1)
-                draw_line_z(f.x3, f.y3, f.z3, f.x1, f.y1, f.z1, edge_col, 6, 1)
+                draw_line_z(f.x1, f.y1, z1s, f.x2, f.y2, z2s, edge_col, 6, 1)
+                draw_line_z(f.x2, f.y2, z2s, f.x3, f.y3, z3s, edge_col, 6, 1)
+                draw_line_z(f.x3, f.y3, z3s, f.x1, f.y1, z1s, edge_col, 6, 1)
             end
         end
         return
