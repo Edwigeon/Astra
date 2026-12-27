@@ -40,5 +40,4 @@ An open-world retro-32-bit space simulation game built for the **Saturnus Cosmos
 
 ## Documentation
 - [Astra Development Plan & Milestone Tracker](docs/DEVELOPMENT_PLAN.md) — Current progress (`M1` & `M2` done) and roadmap (`M3`–`M5`).
-- [SC-32 Game & App Development Guide](docs/SC32_GAME_DEV_GUIDE.md) — Architecture, execution modes, VDP planes, S48/S144 palette, cycle & memory budgets, audio, input, and best practices.
-- [SC-32 / SC-OS Lua API Reference](docs/LUA_API_REFERENCE.md) — Complete reference for `vdp`, `input`, `audio`, `fs`, `sys`, `ui`, `task`, `storage`, `net`, `git`, and `dbg`.
+- [SC-32 Hardware, OS & Development Manual](docs/SC32_MANUAL.md) — Canonical reference for SC-32 hardware, Spectra-VDP (2D compositor & hardware 3D rasterizer), Lanthorn-PSG APU, Olympus OS, and the Lua 5.4.6 API.

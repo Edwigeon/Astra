@@ -1,6 +1,6 @@
 # SC-32 Spectra-VDP 3D Upgrade Guide & Astra Migration Plan
 
-> Companion to [SC32_GAME_DEV_GUIDE.md](SC32_GAME_DEV_GUIDE.md) and [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+> Companion to [SC32_MANUAL.md](SC32_MANUAL.md) and [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 
 ---
 

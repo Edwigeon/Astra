@@ -1,6 +1,6 @@
 # Astra Space Sim — Development Plan & Milestone Tracker
 
-> Grounded in the **Saturnus Cosmos (SC-32)** VDP/APU/Lua architecture ([SC32_GAME_DEV_GUIDE.md](SC32_GAME_DEV_GUIDE.md), [LUA_API_REFERENCE.md](LUA_API_REFERENCE.md)).
+> Grounded in the **Saturnus Cosmos (SC-32)** VDP/APU/Lua architecture ([SC32_MANUAL.md](SC32_MANUAL.md)).
 
 ### Locked Design Decisions
 - **Project**: `Astra` (`user://astra/main.lua`)
