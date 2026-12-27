@@ -76,15 +76,54 @@ function M.generate_system_layout(sys_info)
 
         local px = math.cos(ang) * orbit_r
         local pz = math.sin(ang) * orbit_r
+        s = lcg_next(s); local r_tilt = (((s % 40) - 20) / 100.0)
+        local r_len = math.sqrt(r_tilt * r_tilt + 0.94 * 0.94 + 0.22 * 0.22)
         local pl = {
             name = sys_info.name .. " " .. tostring(p),
             x = px, y = py, z = pz,
             orbit_r = orbit_r, ang = ang, omega = omega, radius = rad,
             col = PPAL[pal_i][1], edge = PPAL[pal_i][2],
             has_ring = has_ring, has_port = has_port, kind = "planet",
+            ring_nx = r_tilt / r_len, ring_ny = 0.94 / r_len, ring_nz = 0.22 / r_len,
+            ports = {},
         }
+        if not is_giant then
+            s = lcg_next(s); local p_ang = ((s % 360) / 180.0) * math.pi
+            local p_lat = (((s % 60) - 30) / 100.0)
+            local cl = math.cos(p_lat)
+            local p_nx, p_ny, p_nz = math.cos(p_ang) * cl, math.sin(p_lat), math.sin(p_ang) * cl
+            local port = {
+                name = sys_info.name .. " " .. tostring(p) .. " CITY",
+                kind = "surface_port",
+                host_planet = pl.name,
+                pl_idx = p,
+                nx = p_nx, ny = p_ny, nz = p_nz,
+                x = px + p_nx * rad,
+                y = py + p_ny * rad,
+                z = pz + p_nz * rad,
+                radius = 40,
+            }
+            pl.ports[1] = port
+            nav_bodies[#nav_bodies + 1] = port
+        end
         planets[p] = pl
         nav_bodies[#nav_bodies + 1] = pl
+
+        if has_ring then
+            local r_dist = rad * 1.68
+            local rx_pt = px + math.cos(ang + 0.5) * r_dist
+            local rz_pt = pz + math.sin(ang + 0.5) * r_dist
+            nav_bodies[#nav_bodies + 1] = {
+                name = pl.name .. " RING",
+                kind = "ring",
+                host_planet = pl.name,
+                pl_idx = p,
+                r_dist = r_dist,
+                ang_off = 0.5,
+                x = rx_pt, y = py, z = rz_pt,
+                radius = 60,
+            }
+        end
 
         if p == 1 or has_port then
             local is_citadel = (p == 1)

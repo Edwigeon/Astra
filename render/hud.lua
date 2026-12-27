@@ -193,7 +193,12 @@ function M.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_
         elseif state.near_planet then
             local pmsg = string.format("ORBIT: %s  ALT:%s", state.near_planet.name:upper(), draw2d.fmt_dist(state.planet_alt or 0))
             draw_text(pmsg, mx - floor(#pmsg * 4), cy + 24, 1, (state.heat or 0) > 25 and pal.COL_CRIMSON_3 or pal.COL_CYAN, 2)
-            if (state.heat or 0) > 25 then draw_text("THERMAL CORONA/ATMOSPHERE HEAT!", mx - 124, cy + 36, 1, pal.COL_CRIMSON_3, 2) end
+            if (state.heat or 0) > 25 then
+                draw_text("THERMAL CORONA/ATMOSPHERE HEAT!", mx - 124, cy + 36, 1, pal.COL_CRIMSON_3, 2)
+            elseif state.near_planet.ports and state.near_planet.ports[1] and (state.planet_alt or 9999) <= 260.0 then
+                local lmsg = "[C] AUTOLAND: " .. state.near_planet.ports[1].name:upper()
+                draw_text(lmsg, mx - floor(#lmsg * 4), cy + 36, 1, pal.COL_GOLD, 2)
+            end
         elseif state.near_station and state.station_dist <= 260.0 then
             local smsg = "[C] " .. (state.station_dist <= 65.0 and "DOCK: " or "AUTODOCK: ") .. state.near_station.name:upper()
             draw_text(smsg, mx - floor(#smsg * 4), cy + 24, 1, pal.COL_GOLD, 2)

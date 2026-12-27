@@ -18,8 +18,21 @@ function M.update_belt_stream(state)
     local r_sys = math.sqrt(state.px * state.px + state.pz * state.pz)
     local in_belt = (r_sys >= 8300 and r_sys <= 19800 and math.abs(state.py) < 280)
     if not in_belt then
+        for _, pl in ipairs(state.planets or {}) do
+            if pl.has_ring then
+                local dx, dy, dz = state.px - pl.x, state.py - pl.y, state.pz - pl.z
+                local d2 = dx * dx + dy * dy + dz * dz
+                local r_in, r_out = pl.radius * 1.28, pl.radius * 2.12
+                if d2 >= (r_in * r_in) and d2 <= (r_out * r_out) then
+                    local plane_d = math.abs(dx * (pl.ring_nx or 0.15) + dy * (pl.ring_ny or 0.96) + dz * (pl.ring_nz or 0.22))
+                    if plane_d < 48.0 then in_belt = true; break end
+                end
+            end
+        end
+    end
+    if not in_belt then
         for _, nb in ipairs(state.nav_list or {}) do
-            if nb.kind == "belt" then
+            if nb.kind == "belt" or nb.kind == "ring" then
                 local dx, dy, dz = nb.x - state.px, nb.y - state.py, nb.z - state.pz
                 if (dx * dx + dy * dy + dz * dz) < (650 * 650) then in_belt = true; break end
             end
@@ -78,6 +91,11 @@ function M.update_orbits(state, dt)
             pl.ang = (pl.ang + pl.omega * dt) % 6.2831853
             pl.x = math.cos(pl.ang) * pl.orbit_r
             pl.z = math.sin(pl.ang) * pl.orbit_r
+            for _, pt in ipairs(pl.ports or {}) do
+                pt.x = pl.x + pt.nx * pl.radius
+                pt.y = pl.y + pt.ny * pl.radius
+                pt.z = pl.z + pt.nz * pl.radius
+            end
         end
     end
 
@@ -106,6 +124,11 @@ function M.update_orbits(state, dt)
             nb.ang = (nb.ang + nb.omega * dt) % 6.2831853
             nb.x = math.cos(nb.ang) * nb.orbit_r
             nb.z = math.sin(nb.ang) * nb.orbit_r
+        elseif nb.kind == "ring" and nb.pl_idx and state.planets and state.planets[nb.pl_idx] then
+            local pl = state.planets[nb.pl_idx]
+            nb.x = pl.x + math.cos(pl.ang + (nb.ang_off or 0.5)) * (nb.r_dist or pl.radius * 1.68)
+            nb.y = pl.y
+            nb.z = pl.z + math.sin(pl.ang + (nb.ang_off or 0.5)) * (nb.r_dist or pl.radius * 1.68)
         end
     end
 

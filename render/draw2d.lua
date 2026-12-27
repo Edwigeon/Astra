@@ -10,16 +10,27 @@ local M = {}
 local floor, abs, min, max, sqrt = math.floor, math.abs, math.min, math.max, math.sqrt
 
 function M.fmt_dist(d)
-    local m = d * 10.0
-    if m >= 1000000.0 then return string.format("%.2fMm", m / 1000000.0)
-    elseif m >= 1000.0 then return string.format("%.1fkm", m / 1000.0)
-    else return string.format("%dm", floor(m)) end
+    if d < 100.0 then
+        return string.format("%dm", floor(d * 10.0))
+    elseif d < 300.0 then
+        return string.format("%.1fkm", d * 0.01)
+    elseif d < 500.0 then
+        return string.format("%.0fkm", (d - 300.0) * 150.0 + 3.0)
+    else
+        local ls = d / 500.0
+        if ls >= 100.0 then return string.format("%.0fLs", ls) end
+        return string.format("%.1fLs", ls)
+    end
 end
 
 function M.fmt_spd(u)
-    local mps = u * 10.0
-    if mps >= 1000.0 then return string.format("%.1fkm/s", mps / 1000.0)
-    else return string.format("%dm/s", floor(mps + 0.5)) end
+    if u <= 90.0 then
+        return string.format("%dm/s", floor(u * 10.0 + 0.5))
+    elseif u < 150.0 then
+        return string.format("%.0fkm/s", (u - 90.0) * 500.0)
+    else
+        return string.format("%.2fc", u / 500.0)
+    end
 end
 
 local INSIDE, LEFT, RIGHT, BOTTOM, TOP = 0, 1, 2, 4, 8
@@ -102,39 +113,58 @@ local function get_span(ir, dy)
     return floor(sqrt(max(0, ir * ir - dy * dy)) + 0.5)
 end
 
-local function draw_ring_half_p2(sx, sy, ir, col, edge_col, front_half, min_x, min_y, max_x, max_y)
-    local segs = (ir >= 36) and 24 or 14
-    local r_in, r_out = ir * 1.32, ir * 2.08
-    local tilt_y = 0.30
-    local rot = 0.28
-    local cr, sr = math.cos(rot), math.sin(rot)
-    local a_start = front_half and 0 or math.pi
-    local a_end   = front_half and math.pi or (math.pi * 2.0)
-    local step = (a_end - a_start) / segs
+local function draw_ring_3d_p2(state, b, r_px, col, edge_col, front_pass, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y)
+    local segs = (r_px >= 40) and 32 or 18
+    local n_x, n_y, n_z = b.ring_nx or 0.15, b.ring_ny or 0.96, b.ring_nz or 0.22
+    local u_x, u_y, u_z = math3d.v_norm(math3d.v_cross(0, 1, 0, n_x, n_y, n_z))
+    if abs(u_x) + abs(u_y) + abs(u_z) < 0.1 then u_x, u_y, u_z = 1, 0, 0 end
+    local v_x, v_y, v_z = math3d.v_cross(n_x, n_y, n_z, u_x, u_y, u_z)
 
-    local px_i, py_i, px_o, py_o
+    local r_in, r_mid, r_out = b.rad * 1.32, b.rad * 1.68, b.rad * 2.08
+    local step = (math.pi * 2.0) / segs
+    local sh_col = pal.shadow_col(col)
+    local p_ix, p_iy, p_iz, p_mx, p_my, p_ox, p_oy
+
     for s = 0, segs do
-        local a = a_start + s * step
+        local a = (s == segs) and 0 or (s * step)
         local ca, sa = math.cos(a), math.sin(a)
-        local xi, yi = ca * r_in, sa * r_in * tilt_y
-        local xo, yo = ca * r_out, sa * r_out * tilt_y
-        local rx_i, ry_i = sx + xi * cr - yi * sr, sy + xi * sr + yi * cr
-        local rx_o, ry_o = sx + xo * cr - yo * sr, sy + xo * sr + yo * cr
-        if s > 0 then
-            M.draw_line_p2(px_i, py_i, rx_i, ry_i, col, min_x, min_y, max_x, max_y)
-            M.draw_line_p2(px_o, py_o, rx_o, ry_o, edge_col, min_x, min_y, max_x, max_y)
-            if ir >= 20 and s % 2 == 0 then
-                M.draw_line_p2(rx_i, ry_i, rx_o, ry_o, col, min_x, min_y, max_x, max_y)
+        local dx = u_x * ca + v_x * sa
+        local dy = u_y * ca + v_y * sa
+        local dz = u_z * ca + v_z * sa
+
+        local xi, yi, zi = math3d.world_to_cam(state, b.x + dx * r_in,  b.y + dy * r_in,  b.z + dz * r_in)
+        local xm, ym, zm = math3d.world_to_cam(state, b.x + dx * r_mid, b.y + dy * r_mid, b.z + dz * r_mid)
+        local xo, yo, zo = math3d.world_to_cam(state, b.x + dx * r_out, b.y + dy * r_out, b.z + dz * r_out)
+
+        local six, siy = (zi > 1.0) and ((cx_p1 + (xi / zi) * focal) * 3.0) or nil, (zi > 1.0) and ((cy_p1 + (yi / zi) * focal) * 3.0) or nil
+        local smx, smy = (zm > 1.0) and ((cx_p1 + (xm / zm) * focal) * 3.0) or nil, (zm > 1.0) and ((cy_p1 + (ym / zm) * focal) * 3.0) or nil
+        local sox, soy = (zo > 1.0) and ((cx_p1 + (xo / zo) * focal) * 3.0) or nil, (zo > 1.0) and ((cy_p1 + (yo / zo) * focal) * 3.0) or nil
+
+        if s > 0 and six and p_ix and sox and p_ox then
+            local z_mid = (zi + p_iz) * 0.5
+            local is_front = (z_mid <= b.cz)
+            if is_front == front_pass then
+                M.draw_line_p2(p_ix, p_iy, six, siy, sh_col, min_x, min_y, max_x, max_y)
+                if smx and p_mx then
+                    M.draw_line_p2(p_mx, p_my, smx, smy, col, min_x, min_y, max_x, max_y)
+                end
+                M.draw_line_p2(p_ox, p_oy, sox, soy, edge_col, min_x, min_y, max_x, max_y)
+                if r_px >= 24 and s % 2 == 0 then
+                    M.draw_line_p2(six, siy, sox, soy, sh_col, min_x, min_y, max_x, max_y)
+                end
             end
         end
-        px_i, py_i, px_o, py_o = rx_i, ry_i, rx_o, ry_o
+        p_ix, p_iy, p_iz = six, siy, zi
+        p_mx, p_my = smx, smy
+        p_ox, p_oy = sox, soy
     end
 end
 
 function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local list = state.dist_circles
     if not list or #list == 0 then return end
-    local fill = _G.vdp.fill_rect
+    local vdp = _G.vdp
+    local fill, draw_rect = vdp.fill_rect, vdp.draw_rect
     local min_x, min_y = cx + 2, cy + 2
     local max_x, max_y = cx + cw - 3, cy + view_h - 3
 
@@ -151,7 +181,6 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
             local step_y = (ir > 140) and 3 or ((ir > 48) and 2 or 1)
             local y0 = max(min_y, sy - ir)
             local y1 = min(max_y, sy + ir)
-            -- Align y0 to step_y grid relative to sy - ir
             if step_y > 1 then
                 local off = (y0 - (sy - ir)) % step_y
                 if off ~= 0 then y0 = y0 - off end
@@ -175,7 +204,7 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
                 end
             else
                 if b.has_ring and ir >= 5 then
-                    draw_ring_half_p2(sx, sy, ir, pal.COL_SLATE_3, rim_col, false, min_x, min_y, max_x, max_y)
+                    draw_ring_3d_p2(state, b, ir, pal.COL_SILVER, rim_col, false, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y)
                 end
 
                 local sdx, sdy, sdz = math3d.v_norm(-b.x, -b.y, -b.z)
@@ -223,7 +252,27 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
                 end
 
                 if b.has_ring and ir >= 5 then
-                    draw_ring_half_p2(sx, sy, ir, pal.COL_SLATE_3, rim_col, true, min_x, min_y, max_x, max_y)
+                    draw_ring_3d_p2(state, b, ir, pal.COL_SILVER, rim_col, true, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y)
+                end
+
+                -- Surface City / Port Beacon projected onto planet sphere
+                if b.ports and ir >= 10 then
+                    for _, pt in ipairs(b.ports) do
+                        local ptx, pty, ptz = math3d.world_to_cam(state, pt.x, pt.y, pt.z)
+                        if ptz > 1.0 then
+                            local psx = floor((cx_p1 + (ptx / ptz) * focal) * 3.0 + 0.5)
+                            local psy = floor((cy_p1 + (pty / ptz) * focal) * 3.0 + 0.5)
+                            if psx >= min_x + 3 and psx <= max_x - 3 and psy >= min_y + 3 and psy <= max_y - 3 then
+                                local near_side = (ptz <= b.cz)
+                                if near_side then
+                                    draw_rect(psx - 3, psy - 3, 6, 6, pal.COL_GOLD, 2)
+                                    fill(psx, psy, 1, 1, pal.COL_WHITE, 2)
+                                else
+                                    draw_rect(psx - 2, psy - 2, 4, 4, pal.COL_SLATE_3, 2)
+                                end
+                            end
+                        end
+                    end
                 end
             end
         end

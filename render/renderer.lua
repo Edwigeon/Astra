@@ -86,6 +86,12 @@ function M.draw_frame(state, cx, cy, cw, ch)
                     c.cx_o, c.cy_o, c.cz = cx_o, cy_o, cz_safe
                     c.rad, c.col, c.edge = rad or 10.0, col, edge
                     c.self_lit, c.has_ring = self_lit == true, has_ring == true
+                    if type(m) == "table" then
+                        c.ring_nx, c.ring_ny, c.ring_nz = m.ring_nx, m.ring_ny, m.ring_nz
+                        c.ports = m.ports
+                    else
+                        c.ring_nx, c.ring_ny, c.ring_nz, c.ports = nil, nil, nil, nil
+                    end
                 else
                     bc = bc + 1
                     local b = beacons[bc]; if not b then b = {}; beacons[bc] = b end
@@ -114,7 +120,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
         push_obj("star", nil, state.star.x, state.star.y, state.star.z, 0, 0, 0, state.star.col, pal.COL_WHITE, 1.0, state.star.radius, true, false, nil)
     end
     for _, pl in ipairs(state.planets or {}) do
-        push_obj("planet", nil, pl.x, pl.y, pl.z, 0, 0, 0, pl.col, pl.edge, 1.0, pl.radius, false, pl.has_ring, nil)
+        push_obj("planet", pl, pl.x, pl.y, pl.z, 0, 0, 0, pl.col, pl.edge, 1.0, pl.radius, false, pl.has_ring, nil)
     end
     for _, st in ipairs(state.stations or {}) do
         local st_mesh = (st.kind == "outpost") and meshes.OUTPOST or meshes.CORIOLIS
