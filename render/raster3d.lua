@@ -73,16 +73,22 @@ function M.draw_3d_segment(state, ax, ay, az, bx, by, bz, col, focal, cx_p1, cy_
     local sy0 = floor(cy_p1 + (y0 / z0) * focal + 0.5)
     local sx1 = floor(cx_p1 + (x1 / z1) * focal + 0.5)
     local sy1 = floor(cy_p1 + (y1 / z1) * focal + 0.5)
-    M.draw_line_p1(sx0, sy0, sx1, sy1, col, min_x, min_y, max_x, max_y)
+    local vdp = _G.vdp
+    if vdp and vdp.draw_line_z and vdp.clear_zbuffer then
+        vdp.draw_line_z(sx0, sy0, z0, sx1, sy1, z1, col, 6, 1)
+    else
+        M.draw_line_p1(sx0, sy0, sx1, sy1, col, min_x, min_y, max_x, max_y)
+    end
 end
 
 local face_sort = {}
 
-local function push_clipped_tri(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, focal, cx_p1, cy_p1)
+local function push_clipped_tri(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, band, focal, cx_p1, cy_p1)
     fcount = fcount + 1
     local slot = face_sort[fcount]
     if not slot then slot = {}; face_sort[fcount] = slot end
     slot.z = (z1 + z2 + z3) * 0.3333
+    slot.z1, slot.z2, slot.z3 = z1, z2, z3
     slot.x1 = floor(cx_p1 + (x1 / z1) * focal + 0.5)
     slot.y1 = floor(cy_p1 + (y1 / z1) * focal + 0.5)
     slot.x2 = floor(cx_p1 + (x2 / z2) * focal + 0.5)
@@ -90,16 +96,17 @@ local function push_clipped_tri(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col,
     slot.x3 = floor(cx_p1 + (x3 / z3) * focal + 0.5)
     slot.y3 = floor(cy_p1 + (y3 / z3) * focal + 0.5)
     slot.col = col
+    slot.band = band
     return fcount
 end
 
-local function clip_tri_near(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, focal, cx_p1, cy_p1)
+local function clip_tri_near(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, band, focal, cx_p1, cy_p1)
     local nz = ctrl.NEAR_Z
     local i1, i2, i3 = (z1 >= nz), (z2 >= nz), (z3 >= nz)
     local inside = (i1 and 1 or 0) + (i2 and 1 or 0) + (i3 and 1 or 0)
     if inside == 0 then return fcount end
     if inside == 3 then
-        return push_clipped_tri(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, focal, cx_p1, cy_p1)
+        return push_clipped_tri(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, band, focal, cx_p1, cy_p1)
     end
     if inside == 1 then
         if i2 then x1,y1,z1, x2,y2,z2, x3,y3,z3 = x2,y2,z2, x3,y3,z3, x1,y1,z1
@@ -108,7 +115,7 @@ local function clip_tri_near(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, fo
         local ax, ay = x1 + (x2 - x1) * t2, y1 + (y2 - y1) * t2
         local t3 = (nz - z1) / (z3 - z1)
         local bx, by = x1 + (x3 - x1) * t3, y1 + (y3 - y1) * t3
-        return push_clipped_tri(fcount, x1, y1, z1, ax, ay, nz, bx, by, nz, col, focal, cx_p1, cy_p1)
+        return push_clipped_tri(fcount, x1, y1, z1, ax, ay, nz, bx, by, nz, col, band, focal, cx_p1, cy_p1)
     else
         if not i1 then x1,y1,z1, x2,y2,z2, x3,y3,z3 = x2,y2,z2, x3,y3,z3, x1,y1,z1
         elseif not i2 then x1,y1,z1, x2,y2,z2, x3,y3,z3 = x3,y3,z3, x1,y1,z1, x2,y2,z2 end
@@ -116,8 +123,8 @@ local function clip_tri_near(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, fo
         local ax, ay = x1 + (x3 - x1) * t1, y1 + (y3 - y1) * t1
         local t2 = (nz - z2) / (z3 - z2)
         local bx, by = x2 + (x3 - x2) * t2, y2 + (y3 - y2) * t2
-        fcount = push_clipped_tri(fcount, x1, y1, z1, x2, y2, z2, bx, by, nz, col, focal, cx_p1, cy_p1)
-        return push_clipped_tri(fcount, x1, y1, z1, bx, by, nz, ax, ay, nz, col, focal, cx_p1, cy_p1)
+        fcount = push_clipped_tri(fcount, x1, y1, z1, x2, y2, z2, bx, by, nz, col, band, focal, cx_p1, cy_p1)
+        return push_clipped_tri(fcount, x1, y1, z1, bx, by, nz, ax, ay, nz, col, band, focal, cx_p1, cy_p1)
     end
 end
 
@@ -148,6 +155,9 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
     local sdx, sdy, sdz = math3d.v_norm(st_x - ox, st_y - oy, st_z - oz)
     local slx, sly, slz = math3d.dir_to_cam(state, sdx, sdy, sdz)
 
+    local vdp = _G.vdp
+    local use_hw = (vdp and vdp.draw_tri and vdp.clear_zbuffer) and (not z_min and not z_max)
+
     for i = 1, #faces do
         local fc = faces[i]
         local i1, i2, i3 = fc[1], fc[2], fc[3]
@@ -164,15 +174,35 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
 
             if (nx * x1 + ny * y1 + nz * z1) < 0 then
                 local fcol = base_col
-                if not (self_lit or override_col == pal.COL_WHITE) then
+                local band = 6
+                if self_lit or override_col == pal.COL_WHITE then
+                    band = 8
+                else
                     local nl = sqrt(nx * nx + ny * ny + nz * nz)
                     local ndotl = (nl > 1e-5) and ((nx * slx + ny * sly + nz * slz) / nl) or 0
-                    if ndotl > 0.30 then fcol = pal.highlight_col(base_col)
-                    elseif ndotl < -0.10 then fcol = pal.shadow_col(base_col) end
+                    band = floor(max(0, min(8, 4.0 + ndotl * 3.8)) + 0.5)
+                    if not use_hw then
+                        if ndotl > 0.30 then fcol = pal.highlight_col(base_col)
+                        elseif ndotl < -0.10 then fcol = pal.shadow_col(base_col) end
+                    end
                 end
-                fcount = clip_tri_near(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, fcol, focal, cx_p1, cy_p1)
+                fcount = clip_tri_near(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, fcol, band, focal, cx_p1, cy_p1)
             end
         end
+    end
+
+    if use_hw then
+        local draw_tri, draw_line_z = vdp.draw_tri, vdp.draw_line_z
+        for i = 1, fcount do
+            local f = face_sort[i]
+            draw_tri(f.x1, f.y1, f.z1, f.x2, f.y2, f.z2, f.x3, f.y3, f.z3, f.col, f.band, 1, 15, false)
+            if draw_line_z then
+                draw_line_z(f.x1, f.y1, f.z1, f.x2, f.y2, f.z2, edge_col, 6, 1)
+                draw_line_z(f.x2, f.y2, f.z2, f.x3, f.y3, f.z3, edge_col, 6, 1)
+                draw_line_z(f.x3, f.y3, f.z3, f.x1, f.y1, f.z1, edge_col, 6, 1)
+            end
+        end
+        return
     end
 
     for k = fcount + 1, #face_sort do face_sort[k] = nil end

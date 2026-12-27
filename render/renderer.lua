@@ -147,6 +147,11 @@ function M.draw_frame(state, cx, cy, cw, ch)
     table.sort(objs, function(a, b) return a.cz > b.cz end)
     table.sort(circles, function(a, b) return a.cz > b.cz end)
 
+    if vdp.clear_zbuffer and vdp.set_ztest then
+        vdp.clear_zbuffer(1)
+        vdp.set_ztest(true, 1)
+    end
+
     for i = 1, oc do
         local o = objs[i]
         if o.kind == "station" and o.cz > 350.0 then
@@ -163,7 +168,13 @@ function M.draw_frame(state, cx, cy, cw, ch)
         raster3d.draw_3d_segment(state, s.x, s.y, s.z, s.x + s.dx, s.y + s.dy, s.z + s.dz, s.col, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
     end
 
+    if vdp.set_ztest then vdp.set_ztest(false, 1) end
+    if vdp.clear_zbuffer and vdp.set_ztest then
+        vdp.clear_zbuffer(2)
+        vdp.set_ztest(true, 2)
+    end
     draw2d.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
+    if vdp.set_ztest then vdp.set_ztest(false, 2) end
     draw2d.draw_far_beacons_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local sway_x, sway_y = cockpit.update_sway(state)
     hud.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_x, sway_y)
