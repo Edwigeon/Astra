@@ -142,7 +142,10 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
     local edge_col = edge_override or (override_col and pal.highlight_col(override_col)) or (mesh.edge or pal.highlight_col(base_col))
     local fcount = 0
 
-    local sdx, sdy, sdz = math3d.v_norm(-ox, -oy, -oz)
+    local st_x = (state.star and state.star.x) or 0
+    local st_y = (state.star and state.star.y) or 0
+    local st_z = (state.star and state.star.z) or 0
+    local sdx, sdy, sdz = math3d.v_norm(st_x - ox, st_y - oy, st_z - oz)
     local slx, sly, slz = math3d.dir_to_cam(state, sdx, sdy, sdz)
 
     for i = 1, #faces do
@@ -163,7 +166,7 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
                 local fcol = base_col
                 if not (self_lit or override_col == pal.COL_WHITE) then
                     local nl = sqrt(nx * nx + ny * ny + nz * nz)
-                    local ndotl = (nl > 1e-5) and ((-(nx * slx + ny * sly + nz * slz)) / nl) or 0
+                    local ndotl = (nl > 1e-5) and ((nx * slx + ny * sly + nz * slz) / nl) or 0
                     if ndotl > 0.30 then fcol = pal.highlight_col(base_col)
                     elseif ndotl < -0.10 then fcol = pal.shadow_col(base_col) end
                 end
@@ -182,83 +185,6 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
             M.draw_line_p1(f.x1, f.y1, f.x2, f.y2, edge_col, min_x, min_y, max_x, max_y)
             M.draw_line_p1(f.x2, f.y2, f.x3, f.y3, edge_col, min_x, min_y, max_x, max_y)
             M.draw_line_p1(f.x3, f.y3, f.x1, f.y1, edge_col, min_x, min_y, max_x, max_y)
-        end
-    end
-end
-
-function M.draw_sphere_p1(state, o, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y)
-    local cz = o.cz
-    if cz <= 1.0 then return end
-    local r_px = (o.rad / cz) * focal
-    if r_px < 1.5 then return end
-
-    local sx = floor(cx_p1 + (o.cx_o / cz) * focal + 0.5)
-    local sy = floor(cy_p1 + (o.cy_o / cz) * focal + 0.5)
-    local ir = floor(r_px + 0.5)
-    if sx + ir < min_x or sx - ir > max_x or sy + ir < min_y or sy - ir > max_y then return end
-
-    local fill = _G.vdp.fill_rect
-    local set_px = _G.vdp.set_plane1_pixel
-    local y0, y1 = max(min_y, sy - ir), min(max_y, sy + ir)
-    local base_col = o.col or pal.COL_AZURE_1
-    local hi_col, sh_col = pal.highlight_col(base_col), pal.shadow_col(base_col)
-    local rim_col = o.edge or pal.COL_CYAN
-
-    if o.self_lit then
-        local r2 = ir * ir
-        local core_r = floor(ir * 0.65)
-        for y = y0, y1 do
-            local dy = y - sy
-            local hw = floor(sqrt(max(0, r2 - dy * dy)) + 0.5)
-            local lx, rx = max(min_x, sx - hw), min(max_x, sx + hw)
-            if rx >= lx then
-                fill(lx, y, rx - lx + 1, 1, base_col, 1)
-                if abs(dy) < core_r then
-                    local chw = floor(sqrt(max(0, core_r * core_r - dy * dy)) + 0.5)
-                    local clx, crx = max(min_x, sx - chw), min(max_x, sx + chw)
-                    if crx >= clx then fill(clx, y, crx - clx + 1, 1, pal.COL_WHITE, 1) end
-                end
-            end
-        end
-        return
-    end
-
-    local sdx, sdy, sdz = math3d.v_norm(-o.x, -o.y, -o.z)
-    local slx, sly, slz = math3d.dir_to_cam(state, sdx, sdy, sdz)
-    local bands = (ir >= 28) and 10 or ((ir >= 14) and 6 or 4)
-    local band_seed = floor((o.rad or 200) % 7)
-
-    for y = y0, y1 do
-        local dy = y - sy
-        local ny = dy / r_px
-        local cw_f = sqrt(max(0.0, 1.0 - ny * ny))
-        local hw = floor(r_px * cw_f + 0.5)
-        if hw >= 1 then
-            local x_l, x_r = sx - hw, sx + hw
-            if x_r >= min_x and x_l <= max_x then
-                local is_polar = (ir >= 16) and (abs(ny) > 0.84)
-                local lat_stripe = (ir >= 16) and (floor((ny + 1.0) * 5.0 + band_seed) % 2 == 0)
-                local seg_w = (hw * 2 + 1) / bands
-                for b = 0, bands - 1 do
-                    local bx0 = max(min_x, floor(x_l + b * seg_w))
-                    local bx1 = min(max_x, floor(x_l + (b + 1) * seg_w) - 1)
-                    if b == bands - 1 then bx1 = min(max_x, x_r) end
-                    if bx1 >= bx0 then
-                        local u = (((b + 0.5) / bands) * 2.0 - 1.0) * cw_f
-                        local nz_f = -sqrt(max(0.0, 1.0 - u * u - ny * ny))
-                        local ndotl = u * slx + ny * sly + nz_f * slz
-                        local col
-                        if ndotl > 0.44 then col = is_polar and pal.COL_WHITE or hi_col
-                        elseif ndotl > 0.10 then col = (is_polar and pal.COL_SILVER) or (lat_stripe and base_col or hi_col)
-                        elseif ndotl > -0.18 then col = sh_col
-                        else col = pal.COL_BLACK end
-                        fill(bx0, y, bx1 - bx0 + 1, 1, col, 1)
-                    end
-                end
-                local nz_l = -sqrt(max(0.0, 1.0 - cw_f * cw_f - ny * ny))
-                if (-cw_f * slx + ny * sly + nz_l * slz) > 0.02 and x_l >= min_x and x_l <= max_x then set_px(x_l, y, rim_col) end
-                if (cw_f * slx + ny * sly + nz_l * slz) > 0.02 and x_r >= min_x and x_r <= max_x then set_px(x_r, y, rim_col) end
-            end
         end
     end
 end

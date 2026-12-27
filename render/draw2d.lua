@@ -389,7 +389,10 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
                     end
                 end
             else
-                local sdx, sdy, sdz = math3d.v_norm(-b.x, -b.y, -b.z)
+                local st_x = (state.star and state.star.x) or 0
+                local st_y = (state.star and state.star.y) or 0
+                local st_z = (state.star and state.star.z) or 0
+                local sdx, sdy, sdz = math3d.v_norm(st_x - b.x, st_y - b.y, st_z - b.z)
                 if b.has_ring and ir >= 5 then
                     draw_ring_3d_p2(state, b, ir, pal.COL_SILVER, rim_col, false, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y, sdx, sdy, sdz)
                 end
