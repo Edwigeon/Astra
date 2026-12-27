@@ -66,6 +66,8 @@ local state = {
     soi_name = nil,
     map_open = false,
     help_open = false,
+    drawer_left = false,
+    drawer_right = false,
     has_save = save.exists(),
     map_tab = "GALAXY", -- GALAXY or SYSTEM
     ship_id = "talon",
@@ -258,6 +260,12 @@ local function handle_key(key, is_special)
         elseif state.phase ~= "PLAY" then start_or_continue(false)
         elseif state.help_open then state.help_open = false
         else state.k_fire = cfg.KEY_HOLD end
+    elseif k == "1" and state.phase == "PLAY" and not state.map_open then
+        state.drawer_left = not state.drawer_left
+        sfx.play_sfx(state, "ui_click")
+    elseif k == "2" and state.phase == "PLAY" and not state.map_open then
+        state.drawer_right = not state.drawer_right
+        sfx.play_sfx(state, "ui_click")
     elseif state.phase == "TITLE" and k == "n" then
         start_or_continue(true)
     elseif k == "w" then state.k_tu = cfg.KEY_HOLD
@@ -442,6 +450,23 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
                 end
             end
             return
+        end
+        if state.phase == "PLAY" and not state.map_open and state.drawer_left then
+            local _, _, cw, ch = w:client_rect()
+            local dash_h = math.max(64, math.min(84, math.floor(ch * 0.25)))
+            local view_h = ch - dash_h
+            local dw = math.min(192, math.floor(cw * 0.34))
+            local dh = math.min(view_h - 46, 196)
+            if lx >= 10 and lx <= 10 + dw and ly >= 38 and ly <= 38 + dh then
+                local idx = math.floor((ly - 58) / 14) + 1
+                if state.nav_list and idx >= 1 and idx <= #state.nav_list then
+                    state.nav_idx = idx
+                    state.msg = "NAV LOCK: " .. state.nav_list[idx].name:upper()
+                    state.msg_t = 1.6
+                    sfx.play_sfx(state, "nav_lock")
+                end
+                return
+            end
         end
         if state.phase == "DOCKED" then
             sim.undock(state)

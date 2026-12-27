@@ -13,11 +13,57 @@ local M = {}
 local ENEMIES_ENABLED = false
 
 -- Physical scale: 1 world unit = 10 meters
-local MAX_SUB_SPEED    = 60.0    -- 600 m/s
+local MAX_SUB_SPEED    = 60.0    -- 600 m/s base
 local SUB_MAIN_ACCEL   = 26.0    -- 260 m/s^2 main/retro thrust
 local SUB_ASSIST_ACCEL = 22.0    -- 220 m/s^2 Flight Assist damping
 local SUB_STRAFE_ACCEL = 18.0    -- 180 m/s^2 lateral RCS thrust
 local SC_MAX_SPEED     = 12000.0 -- 120.0 km/s Supercruise peak
+
+local function update_belt_stream(state)
+    if state.supercruise then return end
+    local r_sys = math.sqrt(state.px * state.px + state.pz * state.pz)
+    local in_belt = (r_sys >= 8300 and r_sys <= 19800 and math.abs(state.py) < 280)
+    if not in_belt then
+        for _, nb in ipairs(state.nav_list or {}) do
+            if nb.kind == "belt" then
+                local dx, dy, dz = nb.x - state.px, nb.y - state.py, nb.z - state.pz
+                if (dx * dx + dy * dy + dz * dz) < (650 * 650) then
+                    in_belt = true
+                    break
+                end
+            end
+        end
+    end
+    if not in_belt then return end
+
+    state.belt_rocks = state.belt_rocks or {}
+    local rocks = state.belt_rocks
+    local seed_base = (state.sys_id or 1) * 9973
+    for i = 1, 18 do
+        local a = rocks[i]
+        local need_spawn = (a == nil)
+        if a then
+            local dx, dy, dz = a.x - state.px, a.y - state.py, a.z - state.pz
+            if (dx * dx + dy * dy + dz * dz) > (240 * 240) then
+                need_spawn = true
+            end
+        end
+        if need_spawn then
+            local h1 = ((seed_base + i * 7919) % 1000) / 1000.0
+            local h2 = ((seed_base + i * 4871) % 1000) / 1000.0
+            local ang = (h1 * 6.283185) + (state.time or 0) * 0.1
+            local rad = 55.0 + h2 * 135.0
+            rocks[i] = {
+                x = state.px + math.cos(ang) * rad,
+                y = state.py + (h1 - 0.5) * 70.0,
+                z = state.pz + math.sin(ang) * rad,
+                rx = h1 * 6.0, ry = h2 * 6.0,
+                vrx = 0.25 + h1 * 0.3, vry = 0.35 + h2 * 0.3,
+                hp = 30,
+            }
+        end
+    end
+end
 
 local function update_orbits(state, dt)
     local soi_body = nil
@@ -169,6 +215,7 @@ function M.enter_system(state, sys_id)
     state.enemies = {}
     state.bolts = {}
     state.shards = {}
+    state.belt_rocks = {}
     state.near_planet = nil
     state.planet_alt = 0
     state.near_station = nil
@@ -469,17 +516,23 @@ function M.step_sim(state, dt)
         state.k_fire = math.max(0, state.k_fire - dt)
     end
 
+    local ship = cfg.get_ship(state.ship_id)
+    local ship_max_sub = ship.max_speed or MAX_SUB_SPEED
+    local ship_turn = ship.turn_rate or 1.0
+    state.max_speed = ship_max_sub
+    state.max_fuel = ship.max_fuel or 14.0
+
     if dpitch ~= 0 then
         state.fx, state.fy, state.fz, state.ux, state.uy, state.uz =
-            math3d.rot_pair(state.fx, state.fy, state.fz, state.ux, state.uy, state.uz, dpitch * 1.65 * dt)
+            math3d.rot_pair(state.fx, state.fy, state.fz, state.ux, state.uy, state.uz, dpitch * 1.65 * ship_turn * dt)
     end
     if dyaw ~= 0 then
         state.fx, state.fy, state.fz, state.rx, state.ry, state.rz =
-            math3d.rot_pair(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz, dyaw * 1.55 * dt)
+            math3d.rot_pair(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz, dyaw * 1.55 * ship_turn * dt)
     end
     if droll ~= 0 then
         state.rx, state.ry, state.rz, state.ux, state.uy, state.uz =
-            math3d.rot_pair(state.rx, state.ry, state.rz, state.ux, state.uy, state.uz, droll * 2.1 * dt)
+            math3d.rot_pair(state.rx, state.ry, state.rz, state.ux, state.uy, state.uz, droll * 2.1 * ship_turn * dt)
     end
 
     state.fx, state.fy, state.fz = math3d.v_norm(state.fx, state.fy, state.fz)
@@ -556,7 +609,7 @@ function M.step_sim(state, dt)
         local vx, vy, vz = state.vx or 0, state.vy or 0, state.vz or 0
 
         if state.flight_assist ~= false then
-            local desired_fwd = state.throttle * MAX_SUB_SPEED
+            local desired_fwd = state.throttle * ship_max_sub
             local tx_v = state.fx * desired_fwd + state.rx * (dstrafe * 18.0)
             local ty_v = state.fy * desired_fwd + state.ry * (dstrafe * 18.0)
             local tz_v = state.fz * desired_fwd + state.rz * (dstrafe * 18.0)
@@ -578,7 +631,7 @@ function M.step_sim(state, dt)
             vy = vy + ay * dt
             vz = vz + az * dt
             local nspd = math.sqrt(vx * vx + vy * vy + vz * vz)
-            local cap = MAX_SUB_SPEED * 1.5
+            local cap = ship_max_sub * 1.5
             if nspd > cap then
                 local sc = cap / nspd
                 vx, vy, vz = vx * sc, vy * sc, vz * sc
@@ -596,6 +649,13 @@ function M.step_sim(state, dt)
     state.px = state.px + state.vx * dt
     state.py = state.py + state.vy * dt
     state.pz = state.pz + state.vz * dt
+
+    -- Stream local dense asteroid belt cluster when near belt
+    update_belt_stream(state)
+    for _, a in ipairs(state.belt_rocks or {}) do
+        a.rx = a.rx + a.vrx * dt
+        a.ry = a.ry + a.vry * dt
+    end
 
     -- Wrap local speed-dust bubble around player (sky_stars stay infinite & rotation-only)
     for i = 1, #state.stars do
