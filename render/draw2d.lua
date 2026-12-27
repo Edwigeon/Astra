@@ -304,16 +304,42 @@ local function fill_u_spans_dither(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, col, op
     end
 end
 
-local function fill_clipped_feat(fa, fb, la, lb, c, sx, hw, y, bh, col, fill, min_x, max_x)
-    if not fa or not la or c < 1e-5 then return end
-    local ua = max(fa, la)
-    local ub = min(fb, lb)
-    if ub > ua then
-        local inv_c = hw / c
-        local lx = max(min_x, floor(sx + ua * inv_c + 0.5))
-        local rx = min(max_x, floor(sx + ub * inv_c + 0.5))
-        if rx >= lx then fill(lx, y, rx - lx + 1, bh, col, 2) end
+local TEX_CACHE = {}
+local function get_planet_frame(ptype, frame_idx)
+    local row = TEX_CACHE[ptype]
+    if not row then row = {}; TEX_CACHE[ptype] = row end
+    local cached = row[frame_idx]
+    if cached ~= nil then return cached or nil end
+
+    local vdp = _G.vdp
+    if not vdp or (not vdp.draw_thumbnail and not vdp.draw_image_rect) then
+        row[frame_idx] = false
+        return nil
     end
+
+    local fs = _G.fs
+    local fstr = string.format("%d_%02d", ptype, frame_idx)
+    local png_p  = "user://astra/assets/textures/planet_" .. fstr .. ".png"
+    local simg_p = "user://astra/assets/textures/planet_" .. fstr .. ".simg"
+    if fs and fs.exists then
+        if fs.exists(simg_p) then
+            row[frame_idx] = simg_p
+            return simg_p
+        elseif fs.exists(png_p) then
+            if vdp.convert_image then
+                local ok = vdp.convert_image(png_p, simg_p, 2, "fit", false, true)
+                if ok and fs.exists(simg_p) then
+                    row[frame_idx] = simg_p
+                    return simg_p
+                end
+            end
+            row[frame_idx] = png_p
+            return png_p
+        end
+    end
+    local rel_p = "assets/textures/planet_" .. fstr .. ".png"
+    row[frame_idx] = rel_p
+    return rel_p
 end
 
 function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
@@ -373,92 +399,89 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
                 local ptype = b.pal_idx or 1
                 local is_gas = (ptype == 4 or ptype == 5)
 
-                -- 3D world-locked spherical cap features (staggered LOD: f1@10, f2@22, f3@34)
-                local f1x, f1y, f1z, f2x, f2y, f2z, f3x, f3y, f3z
-                local feat_col, feat_hi
-                if ir >= 10 then
-                    local a1 = band_seed * 1.13
-                    f1x, f1y, f1z = math3d.dir_to_cam(state, cos(a1) * 0.94, 0.34, sin(a1) * 0.94)
-                    if ir >= 22 and not is_gas then
-                        local a2 = a1 + 2.15
-                        f2x, f2y, f2z = math3d.dir_to_cam(state, cos(a2) * 0.96, -0.28, sin(a2) * 0.96)
-                    end
-                    if ir >= 34 and not is_gas then
-                        local a3 = a1 + 4.20
-                        f3x, f3y, f3z = math3d.dir_to_cam(state, cos(a3) * 0.98, 0.12, sin(a3) * 0.98)
-                    end
-                    if ptype == 1 then
-                        feat_col, feat_hi = pal.COL_CYAN, pal.COL_SILVER
-                    elseif ptype == 2 then
-                        feat_col, feat_hi = pal.COL_VERDANT_2, pal.COL_VERDANT_3
-                    elseif ptype == 3 then
-                        feat_col, feat_hi = pal.COL_AMBER_2, pal.COL_GOLD
-                    elseif ptype == 4 then
-                        feat_col, feat_hi = pal.COL_WHITE, pal.COL_CYAN
-                    else
-                        feat_col, feat_hi = pal.COL_CRIMSON_3, pal.COL_GOLD
+                local tex_ok = false
+                if ir >= 8 and ir <= 260 then
+                    local frame_idx = (floor((state.time or 0) * 0.5 + (b.rad or 0)) % 16) + 1
+                    local tex_p = get_planet_frame(ptype, frame_idx)
+                    if tex_p then
+                        if ir <= 104 and vdp.draw_thumbnail then
+                            tex_ok = vdp.draw_thumbnail(tex_p, sx - ir, sy - ir, ir * 2, ir * 2, 2) and true or false
+                        elseif ir > 104 and vdp.draw_image_rect then
+                            local zoom_pct = floor((ir * 2 / 128.0) * 100.0 + 0.5)
+                            tex_ok = vdp.draw_image_rect(tex_p, sx - ir, sy - ir, ir * 2, ir * 2, 2, zoom_pct, 0, 0) and true or false
+                        end
                     end
                 end
 
-                for y = y0, y1, step_y do
-                    local dy = max(-ir, min(ir, y - sy))
-                    local ny = dy / max(1.0, r_raw)
-                    local c2 = max(0.0, 1.0 - ny * ny)
-                    local c = sqrt(c2)
-                    local hw = get_span(ir, dy)
-                    local bh = min(step_y, y1 - y + 1)
-                    if hw >= 1 and bh > 0 then
-                        local x_l, x_r = max(min_x, sx - hw), min(max_x, sx + hw)
-                        if x_r >= x_l then
-                            if ir <= 4 then
-                                -- Smooth far-beacon to disk handoff
-                                fill(x_l, y, x_r - x_l + 1, bh, (slz > -0.2) and base_col or sh_col, 2)
-                                if dy == 0 and sx >= min_x and sx <= max_x then
-                                    fill(sx, y, 1, 1, rim_col, 2)
-                                end
-                            else
-                                fill(x_l, y, x_r - x_l + 1, bh, pal.COL_BLACK, 2)
-                                local is_polar = (ir >= 10) and (abs(ny) > 0.84)
-                                local band_wave = is_gas and sin(ny * 11.0 + band_seed) or sin(ny * 6.5 + band_seed)
-                                local lat_stripe = (ir >= 8) and (band_wave > 0.0)
+                if tex_ok then
+                    for y = y0, y1, step_y do
+                        local dy = max(-ir, min(ir, y - sy))
+                        local ny = dy / max(1.0, r_raw)
+                        local c2 = max(0.0, 1.0 - ny * ny)
+                        local c = sqrt(c2)
+                        local hw = get_span(ir, dy)
+                        local bh = min(step_y, y1 - y + 1)
+                        if hw >= 1 and bh > 0 then
+                            if fill_d then
+                                local p1a, p1b, p2a, p2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, -0.02)
+                                fill_u_spans_dither(p1a, p1b, p2a, p2b, c, sx, hw, y, bh, pal.COL_BLACK, 7, fill_d, min_x, max_x)
+                            end
+                            local u1a, u1b, u2a, u2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, 0.18)
+                            fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, pal.COL_BLACK, fill, min_x, max_x)
 
-                                local s1a, s1b, s2a, s2b = solve_lit_spans(c, c2, ny, slx, sly, slz, -0.18)
-                                fill_u_spans(s1a, s1b, s2a, s2b, c, sx, hw, y, bh, sh_col, fill, min_x, max_x)
-
-                                local m1a, m1b, m2a, m2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.06)
-                                local mid_col = (is_polar and pal.COL_SILVER) or ((ir < 8 or lat_stripe) and base_col or hi_col)
-                                fill_u_spans(m1a, m1b, m2a, m2b, c, sx, hw, y, bh, mid_col, fill, min_x, max_x)
-
-                                local h1a, h1b, h2a, h2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.42)
-                                fill_u_spans(h1a, h1b, h2a, h2b, c, sx, hw, y, bh, is_polar and pal.COL_WHITE or hi_col, fill, min_x, max_x)
-
-                                if ir >= 10 and not is_polar and m1a then
-                                    local c1a, c1b = solve_lit_spans(c, c2, ny, f1x, f1y, f1z, is_gas and 0.90 or 0.72)
-                                    fill_clipped_feat(c1a, c1b, m1a, m1b, c, sx, hw, y, bh, feat_col, fill, min_x, max_x)
-                                    fill_clipped_feat(c1a, c1b, h1a, h1b, c, sx, hw, y, bh, feat_hi, fill, min_x, max_x)
-                                    if f2x then
-                                        local d1a, d1b = solve_lit_spans(c, c2, ny, f2x, f2y, f2z, 0.76)
-                                        fill_clipped_feat(d1a, d1b, m1a, m1b, c, sx, hw, y, bh, feat_col, fill, min_x, max_x)
-                                        fill_clipped_feat(d1a, d1b, h1a, h1b, c, sx, hw, y, bh, feat_hi, fill, min_x, max_x)
+                            if (-c * slx + ny * sly) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
+                                fill(sx - hw, y, 1, bh, rim_col, 2)
+                            end
+                            if (c * slx + ny * sly) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
+                                fill(sx + hw, y, 1, bh, rim_col, 2)
+                            end
+                        end
+                    end
+                else
+                    for y = y0, y1, step_y do
+                        local dy = max(-ir, min(ir, y - sy))
+                        local ny = dy / max(1.0, r_raw)
+                        local c2 = max(0.0, 1.0 - ny * ny)
+                        local c = sqrt(c2)
+                        local hw = get_span(ir, dy)
+                        local bh = min(step_y, y1 - y + 1)
+                        if hw >= 1 and bh > 0 then
+                            local x_l, x_r = max(min_x, sx - hw), min(max_x, sx + hw)
+                            if x_r >= x_l then
+                                if ir <= 4 then
+                                    fill(x_l, y, x_r - x_l + 1, bh, (slz > -0.2) and base_col or sh_col, 2)
+                                    if dy == 0 and sx >= min_x and sx <= max_x then
+                                        fill(sx, y, 1, 1, rim_col, 2)
                                     end
-                                    if f3x then
-                                        local e1a, e1b = solve_lit_spans(c, c2, ny, f3x, f3y, f3z, 0.80)
-                                        fill_clipped_feat(e1a, e1b, m1a, m1b, c, sx, hw, y, bh, feat_hi, fill, min_x, max_x)
+                                else
+                                    fill(x_l, y, x_r - x_l + 1, bh, pal.COL_BLACK, 2)
+                                    local is_polar = (ir >= 10) and (abs(ny) > 0.84)
+                                    local band_wave = is_gas and sin(ny * 11.0 + band_seed) or sin(ny * 6.5 + band_seed)
+                                    local lat_stripe = (ir >= 8) and (band_wave > 0.0)
+
+                                    local s1a, s1b, s2a, s2b = solve_lit_spans(c, c2, ny, slx, sly, slz, -0.18)
+                                    fill_u_spans(s1a, s1b, s2a, s2b, c, sx, hw, y, bh, sh_col, fill, min_x, max_x)
+
+                                    local m1a, m1b, m2a, m2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.06)
+                                    local mid_col = (is_polar and pal.COL_SILVER) or ((ir < 8 or lat_stripe) and base_col or hi_col)
+                                    fill_u_spans(m1a, m1b, m2a, m2b, c, sx, hw, y, bh, mid_col, fill, min_x, max_x)
+
+                                    local h1a, h1b, h2a, h2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.42)
+                                    fill_u_spans(h1a, h1b, h2a, h2b, c, sx, hw, y, bh, is_polar and pal.COL_WHITE or hi_col, fill, min_x, max_x)
+
+                                    if fill_d and ir >= 16 then
+                                        local p1a, p1b, p2a, p2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, -0.02)
+                                        fill_u_spans_dither(p1a, p1b, p2a, p2b, c, sx, hw, y, bh, pal.COL_BLACK, 7, fill_d, min_x, max_x)
+                                        local u1a, u1b, u2a, u2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, 0.18)
+                                        fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, pal.COL_BLACK, fill, min_x, max_x)
                                     end
-                                end
 
-                                if fill_d and ir >= 16 then
-                                    local p1a, p1b, p2a, p2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, -0.02)
-                                    fill_u_spans_dither(p1a, p1b, p2a, p2b, c, sx, hw, y, bh, pal.COL_BLACK, 7, fill_d, min_x, max_x)
-                                    local u1a, u1b, u2a, u2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, 0.18)
-                                    fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, pal.COL_BLACK, fill, min_x, max_x)
-                                end
-
-                                if (-c * slx + ny * sly) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
-                                    fill(sx - hw, y, 1, bh, rim_col, 2)
-                                end
-                                if (c * slx + ny * sly) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
-                                    fill(sx + hw, y, 1, bh, rim_col, 2)
+                                    if (-c * slx + ny * sly) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
+                                        fill(sx - hw, y, 1, bh, rim_col, 2)
+                                    end
+                                    if (c * slx + ny * sly) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
+                                        fill(sx + hw, y, 1, bh, rim_col, 2)
+                                    end
                                 end
                             end
                         end
