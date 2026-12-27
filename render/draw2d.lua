@@ -435,16 +435,20 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
             local wy = (u_y * clon + v_y * slon) * r_lat + py_w
             local wz = (u_z * clon + v_z * slon) * r_lat + az_w * slat * rad
             local cx_v, cy_v, cz_v = math3d.world_to_cam(state, b.x + wx, b.y + wy, b.z + wz)
-            if cz_v < 1.0 then return false end
             SP_X[idx], SP_Y[idx], SP_Z[idx] = cx_v, cy_v, cz_v
-            SP_SX[idx] = (cx_p1 + (cx_v / cz_v) * focal) * 3.0
-            SP_SY[idx] = (cy_p1 + (cy_v / cz_v) * focal) * 3.0
+            if cz_v >= 1.0 then
+                SP_SX[idx] = (cx_p1 + (cx_v / cz_v) * focal) * 3.0
+                SP_SY[idx] = (cy_p1 + (cy_v / cz_v) * focal) * 3.0
+            else
+                SP_SX[idx] = false
+            end
             SP_U[idx], SP_V[idx] = u, v
             idx = idx + 1
         end
     end
 
     local function emit_tri(ia, ib, ic)
+        if not SP_SX[ia] or not SP_SX[ib] or not SP_SX[ic] then return end
         local x0, y0, z0 = SP_X[ia], SP_Y[ia], SP_Z[ia]
         local x1, y1, z1 = SP_X[ib], SP_Y[ib], SP_Z[ib]
         local x2, y2, z2 = SP_X[ic], SP_Y[ic], SP_Z[ic]
@@ -472,8 +476,8 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
         for i = 0, LON_SEGS - 1 do
             local p00, p10 = row0 + i, row0 + i + 1
             local p01, p11 = row1 + i, row1 + i + 1
-            if j > 0 then emit_tri(p00, p10, p11) end
-            if j < LAT_SEGS - 1 then emit_tri(p00, p11, p01) end
+            if j > 0 then emit_tri(p00, p11, p10) end
+            if j < LAT_SEGS - 1 then emit_tri(p00, p01, p11) end
         end
     end
     return true
@@ -546,7 +550,7 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
                 end
 
                 local ring_tex = (hw_3d and b.has_ring and ir >= 5) and get_vram_tex("ring_band", "ring_band.png", "ring_band.simg") or nil
-                local pl_tex = (hw_3d and ir >= 6 and b.cz >= b.rad * 1.15) and get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".png", "planet_eq_" .. tostring(ptype) .. ".simg") or nil
+                local pl_tex = (hw_3d and ir >= 6 and b.cz > 10.0) and get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".png", "planet_eq_" .. tostring(ptype) .. ".simg") or nil
 
                 local drew_3d = false
                 if pl_tex then
