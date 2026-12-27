@@ -304,44 +304,6 @@ local function fill_u_spans_dither(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, col, op
     end
 end
 
-local TEX_CACHE = {}
-local function get_planet_frame(ptype, frame_idx)
-    local row = TEX_CACHE[ptype]
-    if not row then row = {}; TEX_CACHE[ptype] = row end
-    local cached = row[frame_idx]
-    if cached ~= nil then return cached or nil end
-
-    local vdp = _G.vdp
-    if not vdp or (not vdp.draw_thumbnail and not vdp.draw_image_rect) then
-        row[frame_idx] = false
-        return nil
-    end
-
-    local fs = _G.fs
-    local fstr = string.format("%d_%02d", ptype, frame_idx)
-    local png_p  = "user://astra/assets/textures/planet_" .. fstr .. ".png"
-    local simg_p = "user://astra/assets/textures/planet_" .. fstr .. ".simg"
-    if fs and fs.exists then
-        if fs.exists(simg_p) then
-            row[frame_idx] = simg_p
-            return simg_p
-        elseif fs.exists(png_p) then
-            if vdp.convert_image then
-                local ok = vdp.convert_image(png_p, simg_p, 2, "fit", false, true)
-                if ok and fs.exists(simg_p) then
-                    row[frame_idx] = simg_p
-                    return simg_p
-                end
-            end
-            row[frame_idx] = png_p
-            return png_p
-        end
-    end
-    local rel_p = "assets/textures/planet_" .. fstr .. ".png"
-    row[frame_idx] = rel_p
-    return rel_p
-end
-
 function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local list = state.dist_circles
     if not list or #list == 0 then return end
@@ -402,89 +364,52 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
                 local ptype = b.pal_idx or 1
                 local is_gas = (ptype == 4 or ptype == 5)
 
-                local tex_ok = false
-                if ir >= 8 and ir <= 260 then
-                    local frame_idx = (floor((state.time or 0) * 0.5 + (b.rad or 0)) % 16) + 1
-                    local tex_p = get_planet_frame(ptype, frame_idx)
-                    if tex_p then
-                        if ir <= 104 and vdp.draw_thumbnail then
-                            tex_ok = vdp.draw_thumbnail(tex_p, sx - ir, sy - ir, ir * 2, ir * 2, 2) and true or false
-                        elseif ir > 104 and vdp.draw_image_rect then
-                            local zoom_pct = floor((ir * 2 / 128.0) * 100.0 + 0.5)
-                            tex_ok = vdp.draw_image_rect(tex_p, sx - ir, sy - ir, ir * 2, ir * 2, 2, zoom_pct, 0, 0) and true or false
-                        end
-                    end
-                end
+                for y = y0, y1, step_y do
+                    local dy = max(-ir, min(ir, y - sy))
+                    local ny = dy / max(1.0, r_raw)
+                    local c2 = max(0.0, 1.0 - ny * ny)
+                    local c = sqrt(c2)
+                    local hw = get_span(ir, dy)
+                    local bh = min(step_y, y1 - y + 1)
+                    if hw >= 1 and bh > 0 then
+                        local x_l, x_r = max(min_x, sx - hw), min(max_x, sx + hw)
+                        if x_r >= x_l then
+                            if ir <= 4 then
+                                fill(x_l, y, x_r - x_l + 1, bh, (slz > -0.2) and base_col or sh_col, 2)
+                                if dy == 0 and sx >= min_x and sx <= max_x then
+                                    fill(sx, y, 1, 1, rim_col, 2)
+                                end
+                            else
+                                fill(x_l, y, x_r - x_l + 1, bh, pal.COL_BLACK, 2)
+                                local is_polar = (ir >= 10) and (abs(ny) > 0.84)
+                                local band_wave = is_gas
+                                    and (sin(ny * 10.5 + band_seed) + 0.45 * sin(ny * 23.0 + band_seed * 1.7))
+                                    or  (sin(ny * 6.5 + band_seed) + 0.35 * sin(ny * 15.0 + band_seed * 1.3))
+                                local lat_stripe = (ir >= 8) and (band_wave > 0.0)
 
-                if tex_ok then
-                    for y = y0, y1, step_y do
-                        local dy = max(-ir, min(ir, y - sy))
-                        local ny = dy / max(1.0, r_raw)
-                        local c2 = max(0.0, 1.0 - ny * ny)
-                        local c = sqrt(c2)
-                        local hw = get_span(ir, dy)
-                        local bh = min(step_y, y1 - y + 1)
-                        if hw >= 1 and bh > 0 then
-                            if fill_d then
-                                local p1a, p1b, p2a, p2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, -0.02)
-                                fill_u_spans_dither(p1a, p1b, p2a, p2b, c, sx, hw, y, bh, pal.COL_BLACK, 7, fill_d, min_x, max_x)
-                            end
-                            local u1a, u1b, u2a, u2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, 0.18)
-                            fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, pal.COL_BLACK, fill, min_x, max_x)
+                                local s1a, s1b, s2a, s2b = solve_lit_spans(c, c2, ny, slx, sly, slz, -0.18)
+                                fill_u_spans(s1a, s1b, s2a, s2b, c, sx, hw, y, bh, sh_col, fill, min_x, max_x)
 
-                            if (-c * slx + ny * sly) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
-                                fill(sx - hw, y, 1, bh, rim_col, 2)
-                            end
-                            if (c * slx + ny * sly) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
-                                fill(sx + hw, y, 1, bh, rim_col, 2)
-                            end
-                        end
-                    end
-                else
-                    for y = y0, y1, step_y do
-                        local dy = max(-ir, min(ir, y - sy))
-                        local ny = dy / max(1.0, r_raw)
-                        local c2 = max(0.0, 1.0 - ny * ny)
-                        local c = sqrt(c2)
-                        local hw = get_span(ir, dy)
-                        local bh = min(step_y, y1 - y + 1)
-                        if hw >= 1 and bh > 0 then
-                            local x_l, x_r = max(min_x, sx - hw), min(max_x, sx + hw)
-                            if x_r >= x_l then
-                                if ir <= 4 then
-                                    fill(x_l, y, x_r - x_l + 1, bh, (slz > -0.2) and base_col or sh_col, 2)
-                                    if dy == 0 and sx >= min_x and sx <= max_x then
-                                        fill(sx, y, 1, 1, rim_col, 2)
-                                    end
-                                else
-                                    fill(x_l, y, x_r - x_l + 1, bh, pal.COL_BLACK, 2)
-                                    local is_polar = (ir >= 10) and (abs(ny) > 0.84)
-                                    local band_wave = is_gas and sin(ny * 11.0 + band_seed) or sin(ny * 6.5 + band_seed)
-                                    local lat_stripe = (ir >= 8) and (band_wave > 0.0)
+                                local m1a, m1b, m2a, m2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.06)
+                                local mid_col = (is_polar and pal.COL_SILVER) or ((ir < 8 or lat_stripe) and base_col or hi_col)
+                                fill_u_spans(m1a, m1b, m2a, m2b, c, sx, hw, y, bh, mid_col, fill, min_x, max_x)
 
-                                    local s1a, s1b, s2a, s2b = solve_lit_spans(c, c2, ny, slx, sly, slz, -0.18)
-                                    fill_u_spans(s1a, s1b, s2a, s2b, c, sx, hw, y, bh, sh_col, fill, min_x, max_x)
+                                local h1a, h1b, h2a, h2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.42)
+                                local hi_band_col = is_polar and pal.COL_WHITE or ((ir >= 16 and band_wave > 0.75) and rim_col or hi_col)
+                                fill_u_spans(h1a, h1b, h2a, h2b, c, sx, hw, y, bh, hi_band_col, fill, min_x, max_x)
 
-                                    local m1a, m1b, m2a, m2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.06)
-                                    local mid_col = (is_polar and pal.COL_SILVER) or ((ir < 8 or lat_stripe) and base_col or hi_col)
-                                    fill_u_spans(m1a, m1b, m2a, m2b, c, sx, hw, y, bh, mid_col, fill, min_x, max_x)
+                                if fill_d and ir >= 16 then
+                                    local p1a, p1b, p2a, p2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, -0.02)
+                                    fill_u_spans_dither(p1a, p1b, p2a, p2b, c, sx, hw, y, bh, pal.COL_BLACK, 7, fill_d, min_x, max_x)
+                                    local u1a, u1b, u2a, u2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, 0.18)
+                                    fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, pal.COL_BLACK, fill, min_x, max_x)
+                                end
 
-                                    local h1a, h1b, h2a, h2b = solve_lit_spans(c, c2, ny, slx, sly, slz, 0.42)
-                                    fill_u_spans(h1a, h1b, h2a, h2b, c, sx, hw, y, bh, is_polar and pal.COL_WHITE or hi_col, fill, min_x, max_x)
-
-                                    if fill_d and ir >= 16 then
-                                        local p1a, p1b, p2a, p2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, -0.02)
-                                        fill_u_spans_dither(p1a, p1b, p2a, p2b, c, sx, hw, y, bh, pal.COL_BLACK, 7, fill_d, min_x, max_x)
-                                        local u1a, u1b, u2a, u2b = solve_lit_spans(c, c2, ny, -slx, -sly, -slz, 0.18)
-                                        fill_u_spans(u1a, u1b, u2a, u2b, c, sx, hw, y, bh, pal.COL_BLACK, fill, min_x, max_x)
-                                    end
-
-                                    if (-c * slx + ny * sly) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
-                                        fill(sx - hw, y, 1, bh, rim_col, 2)
-                                    end
-                                    if (c * slx + ny * sly) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
-                                        fill(sx + hw, y, 1, bh, rim_col, 2)
-                                    end
+                                if (-c * slx + ny * sly) > 0.02 and (sx - hw) >= min_x and (sx - hw) <= max_x then
+                                    fill(sx - hw, y, 1, bh, rim_col, 2)
+                                end
+                                if (c * slx + ny * sly) > 0.02 and (sx + hw) >= min_x and (sx + hw) <= max_x then
+                                    fill(sx + hw, y, 1, bh, rim_col, 2)
                                 end
                             end
                         end
