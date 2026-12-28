@@ -184,8 +184,13 @@ function M.draw_frame(state, cx, cy, cw, ch)
         raster3d.draw_3d_segment(state, s.x, s.y, s.z, s.x + s.dx, s.y + s.dy, s.z + s.dz, s.col, r_focal, r_cx, r_cy, r_x0, r_y0, r_x1, r_y1)
     end
 
-    planets3d.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     if hw_p2 then vdp.set_ztest(false, 2) end
+    if hw_p2 then
+        vdp.clear_zbuffer(1)
+        vdp.set_ztest(true, 1)
+    end
+    planets3d.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
+    if hw_p2 then vdp.set_ztest(false, 1) end
     draw2d.draw_far_beacons_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local sway_x, sway_y = cockpit.update_sway(state)
     hud.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_x, sway_y)

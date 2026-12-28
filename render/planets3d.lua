@@ -99,7 +99,7 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
             sx0, sy0, max(0.011, z0 * Z_SCALE), u0, v0,
             sx1, sy1, max(0.011, z1 * Z_SCALE), u1, v1,
             sx2, sy2, max(0.011, z2 * Z_SCALE), u2, v2,
-            tex_id, band, 2, 15, false, false
+            tex_id, band, 1, 15, false, false
         )
         return
     end
@@ -122,7 +122,7 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
             sx0, sy0, max(0.011, z0 * Z_SCALE), u0, v0,
             sax, say, zb_nz,                      au, av,
             sbx, sby, zb_nz,                      bu, bv,
-            tex_id, band, 2, 15, false, false
+            tex_id, band, 1, 15, false, false
         )
     else
         if not i0 then
@@ -140,10 +140,10 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local sbx, sby = cx_p1 + bx * focal, cy_p1 + by * focal
         local zb_nz = max(0.011, nz * Z_SCALE)
         if tri_on_screen(sx0, sy0, sx1, sy1, sbx, sby) then
-            draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 2, 15, false, false)
+            draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 1, 15, false, false)
         end
         if tri_on_screen(sx0, sy0, sbx, sby, sax, say) then
-            draw_tri_tex(sx0, sy0, zb0, u0, v0, sbx, sby, zb_nz, bu, bv, sax, say, zb_nz, au, av, tex_id, band, 2, 15, false, false)
+            draw_tri_tex(sx0, sy0, zb0, u0, v0, sbx, sby, zb_nz, bu, bv, sax, say, zb_nz, au, av, tex_id, band, 1, 15, false, false)
         end
     end
 end
@@ -280,18 +280,17 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local fill, draw_rect = vdp.fill_rect, vdp.draw_rect
     local min_x, min_y = cx + 2, cy + 2
     local max_x, max_y = cx + cw - 3, cy + view_h - 3
-    SCR_X0, SCR_Y0 = cx, cy
-    SCR_X1, SCR_Y1 = cx + cw - 1, cy + view_h - 1
-    local focal_p2, cx_p2, cy_p2 = focal * 3.0, cx_p1 * 3.0, cy_p1 * 3.0
+    SCR_X0, SCR_Y0 = max(0, floor(cx / 3)), max(0, floor(cy / 3))
+    SCR_X1, SCR_Y1 = min(239, math.ceil((cx + cw) / 3) - 1), min(143, math.ceil((cy + view_h) / 3) - 1)
     local hw_3d = (vdp.draw_tri_tex and vdp.clear_zbuffer and vdp.load_texture) and true or false
 
     for i = 1, #list do
         local b = list[i]
         local cz_eff = max(b.rad * 0.15, b.cz)
-        local p2_x = cx_p2 + (b.cx_o / cz_eff) * focal_p2
-        local p2_y = cy_p2 + (b.cy_o / cz_eff) * focal_p2
-        local sx = floor(p2_x + 0.5)
-        local sy = floor(p2_y + 0.5)
+        local p1_x = cx_p1 + (b.cx_o / cz_eff) * focal
+        local p1_y = cy_p1 + (b.cy_o / cz_eff) * focal
+        local sx = floor(p1_x * 3.0 + 0.5)
+        local sy = floor(p1_y * 3.0 + 0.5)
         local d_eff = b.dist or max(b.rad * 1.05, b.cz)
         local app_d = (d_eff > b.rad * 1.02) and sqrt(d_eff * d_eff - b.rad * b.rad) or (b.rad * 0.20)
         local r_p1 = (b.rad / max(1.0, app_d)) * focal
@@ -301,7 +300,6 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
 
         if sx + cull_r >= min_x and sx - cull_r <= max_x and sy + cull_r >= min_y and sy - cull_r <= max_y then
             local base_col = b.col or pal.COL_AZURE_1
-            local cyc_rem = (sys and sys.cycles_remaining) and sys.cycles_remaining() or 600000
 
             local st_x = (state.star and state.star.x) or 0
             local st_y = (state.star and state.star.y) or 0
@@ -361,18 +359,17 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                     lon_s = max(4, floor(lon_s * lod_scale + 0.5))
                     lat_s = max(3, floor(lat_s * lod_scale + 0.5))
                 end
-                drew_3d = draw_planet_3d_tex(state, b, focal_p2, cx_p2, cy_p2, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit)
+                drew_3d = draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit)
                 if ring_tex and drew_3d then
                     local ring_px = floor(ir * lod_scale)
-                    draw_ring_3d_tex(state, b, ring_px, focal_p2, cx_p2, cy_p2, sdx, sdy, sdz, ring_tex)
+                    draw_ring_3d_tex(state, b, ring_px, focal, cx_p1, cy_p1, sdx, sdy, sdz, ring_tex)
                 end
             elseif hw_3d and vdp.draw_tri and cz_eff >= 1.0 then
-                -- Distant body (< 3px on Plane 2): Z-buffered 2-tri dot on Plane 2
                 local zb = max(0.011, cz_eff * Z_SCALE)
-                local pr = max(1.2, min(3.5, r_raw))
+                local pr = max(0.6, min(1.5, r_p1))
                 local band = b.self_lit and 8 or ((slz > -0.2) and 6 or 3)
-                vdp.draw_tri(p2_x - pr, p2_y - pr, zb, p2_x + pr, p2_y - pr, zb, p2_x + pr, p2_y + pr, zb, base_col, band, 2, 15, false)
-                vdp.draw_tri(p2_x - pr, p2_y - pr, zb, p2_x + pr, p2_y + pr, zb, p2_x - pr, p2_y + pr, zb, base_col, band, 2, 15, false)
+                vdp.draw_tri(p1_x - pr, p1_y - pr, zb, p1_x + pr, p1_y - pr, zb, p1_x + pr, p1_y + pr, zb, base_col, band, 1, 15, false)
+                vdp.draw_tri(p1_x - pr, p1_y - pr, zb, p1_x + pr, p1_y + pr, zb, p1_x - pr, p1_y + pr, zb, base_col, band, 1, 15, false)
                 drew_3d = true
             end
 
