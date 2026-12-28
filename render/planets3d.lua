@@ -205,26 +205,30 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, slx, sly, slz
     local rad = b.rad
     local r_in2, r_out2 = (rad * 1.30)^2, (rad * 2.08)^2
     local bcx, bcy, bcz = b.cx_o, b.cy_o, b.cz
-    local y0 = max(min_y, sy - ir)
-    local y1 = min(max_y, sy + ir)
+    local ir_d = max(4, floor(ir * 0.985))
+    local y0 = max(min_y, sy - ir_d)
+    local y1 = min(max_y, sy + ir_d)
     if y1 < y0 then return end
 
-    local r2 = ir * ir
-    local inv_r = 1.0 / ir
-    local step_y = max(2, floor(ir / 26))
+    local r2 = ir_d * ir_d
+    local inv_r = 1.0 / ir_d
+    local step_y = max(2, floor(ir_d / 26))
     local has_occ = (occ_cam ~= nil and #occ_cam > 0)
     local ring_shadow_fn = lighting.ring_shadow_factor
     local eclipse_fn = lighting.sphere_eclipse_factor
 
     for y = y0, y1, step_y do
-        local dy = y - sy
-        local hw = floor(sqrt(max(0, r2 - dy * dy)) + 0.5)
+        local h_row = min(step_y, y1 - y + 1)
+        local dy0 = y - sy
+        local dy1 = (y + h_row - 1) - sy
+        local hw0 = floor(sqrt(max(0, r2 - dy0 * dy0)))
+        local hw1 = floor(sqrt(max(0, r2 - dy1 * dy1)))
+        local hw = min(hw0, hw1)
         local xl = max(min_x, sx - hw)
         local xr = min(max_x, sx + hw)
-        if xr >= xl then
-            local ny_c = dy * inv_r
+        if xr > xl then
+            local ny_c = ((dy0 + dy1) * 0.5) * inv_r
             local ny2 = ny_c * ny_c
-            local h_row = min(step_y, y1 - y + 1)
             local step_x = max(3, floor((xr - xl) / 14))
             local run_x, run_op = xl, -1
             for x = xl, xr, step_x do
