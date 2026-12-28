@@ -32,7 +32,7 @@ local SUBJECTS = {
     { kind = "mesh",   name = "CARGO POD",          mesh = meshes.CARGO,      sc = 2.8 },
 }
 
-local SHADE_MODES = { "BAYER", "FLAT_LUT", "UNLIT" }
+local SHADE_MODES = { "ANALYTICAL", "BAYER", "FLAT_LUT", "UNLIT" }
 local LOD_PRESETS = {
     { label = "24x14", lon = 24, lat = 14 },
     { label = "20x12", lon = 20, lat = 12 },
@@ -221,7 +221,7 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
             local p0x, p0y = cx_p2 + (x0 / z0) * focal_p2, cy_p2 + (y0 / z0) * focal_p2
             local p1x, p1y = cx_p2 + (x1 / z1) * focal_p2, cy_p2 + (y1 / z1) * focal_p2
             local p2x, p2y = cx_p2 + (x2 / z2) * focal_p2, cy_p2 + (y2 / z2) * focal_p2
-            if sub.kind == "star" or shade_mode == "UNLIT" then
+            if sub.kind == "star" or shade_mode == "UNLIT" or shade_mode == "ANALYTICAL" then
                 local band = (sub.kind == "star") and 7 or 5
                 draw_tri_tex(p0x, p0y, z_m(z0), su_a[ia], sv_a[ia], p1x, p1y, z_m(z1), su_a[ib], sv_a[ib], p2x, p2y, z_m(z2), su_a[ic], sv_a[ic], pl_tex, band, 2, 15, false, false)
             elseif shade_mode == "BAYER" then
@@ -258,6 +258,46 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
             local p00, p10, p01, p11 = r0 + i, r0 + i + 1, r1 + i, r1 + i + 1
             if j > 0 then emit(p00, p11, p10, i + j * 2) end
             if j < lat_s - 1 then emit(p00, p01, p11, i + j * 2 + 1) end
+        end
+    end
+
+    if shade_mode == "ANALYTICAL" and sub.kind ~= "star" and vdp.fill_rect_dither then
+        local ir = floor((rad / z_dist) * focal_p2 + 0.5)
+        local sx, sy = floor(cx_p2 + 0.5), floor(cy_p2 + 0.5)
+        if ir >= 6 then
+            local y0, y1 = max(28, sy - ir), min(396, sy + ir)
+            local r2, inv_r = ir * ir, 1.0 / ir
+            local step_y = (ir > 100) and 2 or 1
+            local step_x = max(2, min(6, floor(ir / 18)))
+            for y = y0, y1, step_y do
+                local dy = y - sy
+                local hw = floor(sqrt(max(0, r2 - dy * dy)) + 0.5)
+                local xl, xr = max(2, sx - hw), min(717, sx + hw)
+                if xr >= xl then
+                    local ny_c = dy * inv_r
+                    local ny2 = ny_c * ny_c
+                    local h_row = min(step_y, y1 - y + 1)
+                    local run_x, run_op = xl, -1
+                    for x = xl, xr, step_x do
+                        local nx_c = (x - sx) * inv_r
+                        local nz_c = -sqrt(max(0.0, 1.0 - nx_c * nx_c - ny2))
+                        local op = lighting.analytical_sphere_shadow(
+                            nx_c, ny_c, nz_c, rad, slx, sly, slz,
+                            d.rings, rnx, -rny_t, rnz_t, r_in2, r_out2,
+                            occ_cam, 0, 0, z_dist
+                        )
+                        if op ~= run_op then
+                            if run_op > 0 and x > run_x then
+                                vdp.fill_rect_dither(run_x, y, x - run_x, h_row, pal.COL_BLACK, run_op, 2)
+                            end
+                            run_x, run_op = x, op
+                        end
+                    end
+                    if run_op > 0 and xr >= run_x then
+                        vdp.fill_rect_dither(run_x, y, xr - run_x + 1, h_row, pal.COL_BLACK, run_op, 2)
+                    end
+                end
+            end
         end
     end
 

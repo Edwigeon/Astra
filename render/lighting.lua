@@ -125,6 +125,38 @@ function M.planet_face_shade(vx_l, vy_l, vz_l, nnx, nny, nnz, slx, sly, slz, has
     return base_band, sh_op
 end
 
+-- Analytical per-point spherical shadow opacity (0..14) with ring & moon eclipse shadows
+function M.analytical_sphere_shadow(nx_c, ny_c, nz_c, rad, slx, sly, slz, has_ring, rnx, rny, rnz, r_in2, r_out2, occ_list, bcx, bcy, bcz)
+    local ndotl = nx_c * slx + ny_c * sly + nz_c * slz
+    local vx_l, vy_l, vz_l = nx_c * rad, ny_c * rad, nz_c * rad
+
+    if has_ring and ndotl > -0.05 then
+        local rf = M.ring_shadow_factor(vx_l, vy_l, vz_l, slx, sly, slz, rnx, rny, rnz, r_in2, r_out2)
+        if rf < 1.0 then
+            ndotl = min(ndotl, -0.35 + rf * 0.55)
+        end
+    end
+
+    if occ_list and ndotl > -0.05 then
+        local px = bcx + vx_l
+        local py = bcy + vy_l
+        local pz = bcz + vz_l
+        for i = 1, #occ_list do
+            local o = occ_list[i]
+            local ef = M.sphere_eclipse_factor(px, py, pz, slx, sly, slz, o.cx, o.cy, o.cz, o.rad)
+            if ef < 1.0 then
+                ndotl = min(ndotl, -0.35 + ef * 0.55)
+            end
+        end
+    end
+
+    if ndotl >= 0.42 then return 0 end
+    local dark_t = max(0.0, min(1.0, (0.42 - ndotl) / 0.78))
+    local q = floor(dark_t * 7.0 + 0.5)
+    if q <= 0 then return 0 end
+    return min(14, q * 2)
+end
+
 -- Ring segment lighting + planet-on-ring shadow with penumbra
 function M.ring_segment_light(mx, my, mz, r_mid, sdx, sdy, sdz, n_x, n_y, n_z, planet_rad, occ_list, bx, by, bz)
     local nl = abs(n_x * sdx + n_y * sdy + n_z * sdz)

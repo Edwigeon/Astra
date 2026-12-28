@@ -192,7 +192,58 @@ local function draw_ring_3d_tex(state, b, r_px, focal, cx_p1, cy_p1, sdx, sdy, s
     end
 end
 
-local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, tex_id, lon_segs, lat_segs, self_lit, occ_cam)
+local function draw_planet_analytical_dither(state, b, sx, sy, ir, slx, sly, slz, occ_cam, min_x, min_y, max_x, max_y)
+    local vdp = _G.vdp
+    local fill_dither = vdp.fill_rect_dither
+    if not fill_dither or ir < 5 then return end
+
+    local rnx, rny, rnz = 0, 1, 0
+    if b.has_ring then
+        rnx, rny, rnz = math3d.dir_to_cam(state, b.ring_nx or 0.15, b.ring_ny or 0.96, b.ring_nz or 0.22)
+    end
+    local rad = b.rad
+    local r_in2, r_out2 = (rad * 1.30)^2, (rad * 2.08)^2
+    local bcx, bcy, bcz = b.cx_o, b.cy_o, b.cz
+    local y0 = max(min_y, sy - ir)
+    local y1 = min(max_y, sy + ir)
+    local r2 = ir * ir
+    local inv_r = 1.0 / ir
+    local step_y = (ir > 100) and 2 or 1
+    local step_x = max(2, min(6, floor(ir / 18)))
+
+    for y = y0, y1, step_y do
+        local dy = y - sy
+        local hw = floor(sqrt(max(0, r2 - dy * dy)) + 0.5)
+        local xl = max(min_x, sx - hw)
+        local xr = min(max_x, sx + hw)
+        if xr >= xl then
+            local ny_c = dy * inv_r
+            local ny2 = ny_c * ny_c
+            local h_row = min(step_y, y1 - y + 1)
+            local run_x, run_op = xl, -1
+            for x = xl, xr, step_x do
+                local nx_c = (x - sx) * inv_r
+                local nz_c = -sqrt(max(0.0, 1.0 - nx_c * nx_c - ny2))
+                local op = lighting.analytical_sphere_shadow(
+                    nx_c, ny_c, nz_c, rad, slx, sly, slz,
+                    b.has_ring, rnx, rny, rnz, r_in2, r_out2,
+                    occ_cam, bcx, bcy, bcz
+                )
+                if op ~= run_op then
+                    if run_op > 0 and x > run_x then
+                        fill_dither(run_x, y, x - run_x, h_row, pal.COL_BLACK, run_op, 2)
+                    end
+                    run_x, run_op = x, op
+                end
+            end
+            if run_op > 0 and xr >= run_x then
+                fill_dither(run_x, y, xr - run_x + 1, h_row, pal.COL_BLACK, run_op, 2)
+            end
+        end
+    end
+end
+
+local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, tex_id, lon_segs, lat_segs, self_lit, occ_cam, skip_tri_shadow)
     local vdp = _G.vdp
     local draw_tri_tex, draw_tri = vdp.draw_tri_tex, vdp.draw_tri
     local u_x, u_y, u_z = math3d.v_norm(math3d.v_cross(0, 1, 0, ax_w, ay_w, az_w))
@@ -261,6 +312,13 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                     x1, y1, z1, SP_U[ib], SP_V[ib],
                     x2, y2, z2, SP_U[ic], SP_V[ic],
                     tex_id, band, 15, focal, cx_p1, cy_p1, draw_tri_tex
+                )
+            elseif skip_tri_shadow then
+                emit_tri_tex_clipped(
+                    x0, y0, z0, SP_U[ia], SP_V[ia],
+                    x1, y1, z1, SP_U[ib], SP_V[ib],
+                    x2, y2, z2, SP_U[ic], SP_V[ic],
+                    tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex
                 )
             else
                 local band, sh_op = lighting.planet_face_shade(
@@ -394,7 +452,11 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                     lon_s = max(6, floor(lon_s * lod_scale + 0.5))
                     lat_s = max(4, floor(lat_s * lod_scale + 0.5))
                 end
-                drew_3d = draw_planet_3d_tex(state, b, focal_p2, cx_p2, cy_p2, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit, (oc > 0) and OCC_CAM or nil)
+                local use_analytical = (not b.self_lit) and (vdp.fill_rect_dither ~= nil) and (ir >= 6) and (b.cz > b.rad * 0.85) and (budget_frac > 0.14)
+                drew_3d = draw_planet_3d_tex(state, b, focal_p2, cx_p2, cy_p2, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit, (oc > 0) and OCC_CAM or nil, use_analytical)
+                if drew_3d and use_analytical then
+                    draw_planet_analytical_dither(state, b, sx, sy, ir, slx, sly, slz, (oc > 0) and OCC_CAM or nil, min_x, min_y, max_x, max_y)
+                end
                 if ring_tex and drew_3d then
                     local ring_px = floor(ir * lod_scale)
                     draw_ring_3d_tex(state, b, ring_px, focal_p2, cx_p2, cy_p2, sdx, sdy, sdz, ring_tex, (oc > 0) and OCC_WORLD or nil)
