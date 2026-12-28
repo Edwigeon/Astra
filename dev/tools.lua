@@ -267,8 +267,7 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
         if ir >= 6 then
             local y0, y1 = max(28, sy - ir), min(396, sy + ir)
             local r2, inv_r = ir * ir, 1.0 / ir
-            local step_y = (ir > 100) and 2 or 1
-            local step_x = max(2, min(6, floor(ir / 18)))
+            local step_y = max(2, floor(ir / 26))
             for y = y0, y1, step_y do
                 local dy = y - sy
                 local hw = floor(sqrt(max(0, r2 - dy * dy)) + 0.5)
@@ -277,6 +276,7 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
                     local ny_c = dy * inv_r
                     local ny2 = ny_c * ny_c
                     local h_row = min(step_y, y1 - y + 1)
+                    local step_x = max(3, floor((xr - xl) / 14))
                     local run_x, run_op = xl, -1
                     for x = xl, xr, step_x do
                         local nx_c = (x - sx) * inv_r

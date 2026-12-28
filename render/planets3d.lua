@@ -197,8 +197,9 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, slx, sly, slz
     local fill_dither = vdp.fill_rect_dither
     if not fill_dither or ir < 5 then return end
 
+    local has_ring = b.has_ring == true
     local rnx, rny, rnz = 0, 1, 0
-    if b.has_ring then
+    if has_ring then
         rnx, rny, rnz = math3d.dir_to_cam(state, b.ring_nx or 0.15, b.ring_ny or 0.96, b.ring_nz or 0.22)
     end
     local rad = b.rad
@@ -206,10 +207,14 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, slx, sly, slz
     local bcx, bcy, bcz = b.cx_o, b.cy_o, b.cz
     local y0 = max(min_y, sy - ir)
     local y1 = min(max_y, sy + ir)
+    if y1 < y0 then return end
+
     local r2 = ir * ir
     local inv_r = 1.0 / ir
-    local step_y = (ir > 100) and 2 or 1
-    local step_x = max(2, min(6, floor(ir / 18)))
+    local step_y = max(2, floor(ir / 26))
+    local has_occ = (occ_cam ~= nil and #occ_cam > 0)
+    local ring_shadow_fn = lighting.ring_shadow_factor
+    local eclipse_fn = lighting.sphere_eclipse_factor
 
     for y = y0, y1, step_y do
         local dy = y - sy
@@ -220,15 +225,29 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, slx, sly, slz
             local ny_c = dy * inv_r
             local ny2 = ny_c * ny_c
             local h_row = min(step_y, y1 - y + 1)
+            local step_x = max(3, floor((xr - xl) / 14))
             local run_x, run_op = xl, -1
             for x = xl, xr, step_x do
                 local nx_c = (x - sx) * inv_r
                 local nz_c = -sqrt(max(0.0, 1.0 - nx_c * nx_c - ny2))
-                local op = lighting.analytical_sphere_shadow(
-                    nx_c, ny_c, nz_c, rad, slx, sly, slz,
-                    b.has_ring, rnx, rny, rnz, r_in2, r_out2,
-                    occ_cam, bcx, bcy, bcz
-                )
+                local ndotl = nx_c * slx + ny_c * sly + nz_c * slz
+                if has_ring and ndotl > -0.05 then
+                    local rf = ring_shadow_fn(nx_c * rad, ny_c * rad, nz_c * rad, slx, sly, slz, rnx, rny, rnz, r_in2, r_out2)
+                    if rf < 1.0 then ndotl = min(ndotl, -0.35 + rf * 0.55) end
+                end
+                if has_occ and ndotl > -0.05 then
+                    local px, py, pz = bcx + nx_c * rad, bcy + ny_c * rad, bcz + nz_c * rad
+                    for oi = 1, #occ_cam do
+                        local o = occ_cam[oi]
+                        local ef = eclipse_fn(px, py, pz, slx, sly, slz, o.cx, o.cy, o.cz, o.rad)
+                        if ef < 1.0 then ndotl = min(ndotl, -0.35 + ef * 0.55) end
+                    end
+                end
+                local op = 0
+                if ndotl < 0.42 then
+                    local q = floor(max(0.0, min(1.0, (0.42 - ndotl) / 0.78)) * 7.0 + 0.5)
+                    if q > 0 then op = min(14, q * 2) end
+                end
                 if op ~= run_op then
                     if run_op > 0 and x > run_x then
                         fill_dither(run_x, y, x - run_x, h_row, pal.COL_BLACK, run_op, 2)
