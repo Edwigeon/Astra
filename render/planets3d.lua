@@ -192,15 +192,15 @@ local function draw_ring_3d_tex(state, b, r_px, focal, cx_p1, cy_p1, sdx, sdy, s
     end
 end
 
-local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, tex_id, shadow_tex, lon_segs, lat_segs, self_lit, occ_cam)
-    local draw_tri_tex = _G.vdp.draw_tri_tex
+local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, tex_id, lon_segs, lat_segs, self_lit, occ_cam)
+    local vdp = _G.vdp
+    local draw_tri_tex, draw_tri = vdp.draw_tri_tex, vdp.draw_tri
     local u_x, u_y, u_z = math3d.v_norm(math3d.v_cross(0, 1, 0, ax_w, ay_w, az_w))
     if abs(u_x) + abs(u_y) + abs(u_z) < 0.1 then u_x, u_y, u_z = 1, 0, 0 end
     local v_x, v_y, v_z = math3d.v_cross(ax_w, ay_w, az_w, u_x, u_y, u_z)
 
     local spin = (state.time or 0) * 0.06 + (b.rad or 0)
     local rad = b.rad
-    local inv_rad = 1.0 / max(1.0, rad)
     local stride = lon_segs + 1
     local idx = 1
     local bcx, bcy, bcz = b.cx_o, b.cy_o, b.cz
@@ -213,7 +213,6 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
         rnx, rny, rnz = math3d.dir_to_cam(state, b.ring_nx or 0.15, b.ring_ny or 0.96, b.ring_nz or 0.22)
     end
     local r_in2, r_out2 = (rad * 1.30) * (rad * 1.30), (rad * 2.08) * (rad * 2.08)
-    local use_px_shadow = (not self_lit) and (shadow_tex ~= nil)
 
     for j = 0, lat_segs do
         local v = j / lat_segs
@@ -229,20 +228,10 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
             local wx = (u_x * clon + v_x * slon) * r_lat + ax_s
             local wy = (u_y * clon + v_y * slon) * r_lat + ay_s
             local wz = (u_z * clon + v_z * slon) * r_lat + az_s
-            local cx_v = wx * rrx + wy * rry + wz * rrz
-            local cy_v = -(wx * uux + wy * uuy + wz * uuz)
-            local cz_v = wx * ffx + wy * ffy + wz * ffz
-            SP_X[idx] = bcx + cx_v
-            SP_Y[idx] = bcy + cy_v
-            SP_Z[idx] = bcz + cz_v
+            SP_X[idx] = bcx + (wx * rrx + wy * rry + wz * rrz)
+            SP_Y[idx] = bcy - (wx * uux + wy * uuy + wz * uuz)
+            SP_Z[idx] = bcz + (wx * ffx + wy * ffy + wz * ffz)
             SP_U[idx], SP_V[idx] = u, v
-            if use_px_shadow then
-                SP_L[idx] = lighting.planet_vertex_u(
-                    cx_v, cy_v, cz_v, inv_rad, slx, sly, slz,
-                    b.has_ring, rnx, rny, rnz, r_in2, r_out2,
-                    occ_cam, bcx, bcy, bcz
-                )
-            end
             idx = idx + 1
         end
     end
@@ -259,11 +248,13 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
         local nz = e1x * e2y - e1y * e2x
         local n_dot_v = nx * x0 + ny * y0 + nz * z0
         if n_dot_v < 0 then
+            local nl = sqrt(nx * nx + ny * ny + nz * nz)
+            local inv_nl = (nl > 1e-5) and (1.0 / nl) or 0.0
+            local nnx, nny, nnz = nx * inv_nl, ny * inv_nl, nz * inv_nl
+            local mx, my, mz = (x0 + x1 + x2) * 0.3333, (y0 + y1 + y2) * 0.3333, (z0 + z1 + z2) * 0.3333
             if self_lit then
-                local nl = sqrt(nx * nx + ny * ny + nz * nz)
-                local mx, my, mz = (x0 + x1 + x2) * 0.3333, (y0 + y1 + y2) * 0.3333, (z0 + z1 + z2) * 0.3333
                 local vl = sqrt(mx * mx + my * my + mz * mz)
-                local ndotv = (nl > 1e-5 and vl > 1e-5) and max(0.0, min(1.0, -(nx * mx + ny * my + nz * mz) / (nl * vl))) or 1.0
+                local ndotv = (vl > 1e-5) and max(0.0, min(1.0, -(nnx * mx + nny * my + nnz * mz) / vl)) or 1.0
                 local band = floor(max(5, min(8, 5.5 + ndotv * 2.9 + lighting.bayer_offset(dither_idx) * 0.6)) + 0.5)
                 emit_tri_tex_clipped(
                     x0, y0, z0, SP_U[ia], SP_V[ia],
@@ -271,32 +262,26 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                     x2, y2, z2, SP_U[ic], SP_V[ic],
                     tex_id, band, 15, focal, cx_p1, cy_p1, draw_tri_tex
                 )
-            elseif use_px_shadow then
-                emit_tri_tex_clipped(
-                    x0, y0, z0, SP_U[ia], SP_V[ia],
-                    x1, y1, z1, SP_U[ib], SP_V[ib],
-                    x2, y2, z2, SP_U[ic], SP_V[ic],
-                    tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex
-                )
-                local l0, l1, l2 = SP_L[ia], SP_L[ib], SP_L[ic]
-                if l0 < 0.96 or l1 < 0.96 or l2 < 0.96 then
-                    emit_tri_tex_clipped(
-                        x0, y0, z0 * 0.995, l0, SP_V[ia] * 3.0,
-                        x1, y1, z1 * 0.995, l1, SP_V[ib] * 3.0,
-                        x2, y2, z2 * 0.995, l2, SP_V[ic] * 3.0,
-                        shadow_tex, 0, 15, focal, cx_p1, cy_p1, draw_tri_tex, true
-                    )
-                end
             else
-                local nl = sqrt(nx * nx + ny * ny + nz * nz)
-                local ndotl = (nl > 1e-5) and ((nx * slx + ny * sly + nz * slz) / nl) or 0
-                local band = floor(max(0, min(8, 3.8 + ndotl * 4.5 + lighting.bayer_offset(dither_idx))) + 0.5)
+                local band, sh_op = lighting.planet_face_shade(
+                    mx - bcx, my - bcy, mz - bcz, nnx, nny, nnz, slx, sly, slz,
+                    b.has_ring, rnx, rny, rnz, r_in2, r_out2,
+                    occ_cam, bcx, bcy, bcz, dither_idx
+                )
                 emit_tri_tex_clipped(
                     x0, y0, z0, SP_U[ia], SP_V[ia],
                     x1, y1, z1, SP_U[ib], SP_V[ib],
                     x2, y2, z2, SP_U[ic], SP_V[ic],
                     tex_id, band, 15, focal, cx_p1, cy_p1, draw_tri_tex
                 )
+                if sh_op > 0 and draw_tri and z0 >= 1.0 and z1 >= 1.0 and z2 >= 1.0 then
+                    draw_tri(
+                        cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, z_map(z0 * 0.995),
+                        cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, z_map(z1 * 0.995),
+                        cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal, z_map(z2 * 0.995),
+                        pal.COL_BLACK, 0, 2, sh_op, false
+                    )
+                end
             end
         end
     end
@@ -391,18 +376,17 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                     pl_tex = get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".simg")
                 end
             end
-            local shadow_tex = (hw_3d and not b.self_lit and r_p1 >= 2.0 and budget_frac > 0.10) and get_vram_tex("shadow_grad", "shadow_grad.simg") or nil
             local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.5 and budget_frac > 0.08) and get_vram_tex("ring_band", "ring_band.simg") or nil
 
             local drew_3d = false
             if pl_tex then
                 local lon_s, lat_s
                 if r_raw >= 45.0 then
-                    lon_s, lat_s = 20, 12
+                    lon_s, lat_s = 26, 15
                 elseif r_raw >= 16.0 then
-                    lon_s, lat_s = 12, 8
+                    lon_s, lat_s = 16, 10
                 elseif r_raw >= 6.0 then
-                    lon_s, lat_s = 8, 5
+                    lon_s, lat_s = 10, 6
                 else
                     lon_s, lat_s = 6, 4
                 end
@@ -410,7 +394,7 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                     lon_s = max(6, floor(lon_s * lod_scale + 0.5))
                     lat_s = max(4, floor(lat_s * lod_scale + 0.5))
                 end
-                drew_3d = draw_planet_3d_tex(state, b, focal_p2, cx_p2, cy_p2, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, shadow_tex, lon_s, lat_s, b.self_lit, (oc > 0) and OCC_CAM or nil)
+                drew_3d = draw_planet_3d_tex(state, b, focal_p2, cx_p2, cy_p2, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit, (oc > 0) and OCC_CAM or nil)
                 if ring_tex and drew_3d then
                     local ring_px = floor(ir * lod_scale)
                     draw_ring_3d_tex(state, b, ring_px, focal_p2, cx_p2, cy_p2, sdx, sdy, sdz, ring_tex, (oc > 0) and OCC_WORLD or nil)

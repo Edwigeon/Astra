@@ -224,15 +224,23 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
             if sub.kind == "star" or shade_mode == "UNLIT" then
                 local band = (sub.kind == "star") and 7 or 5
                 draw_tri_tex(p0x, p0y, z_m(z0), su_a[ia], sv_a[ia], p1x, p1y, z_m(z1), su_a[ib], sv_a[ib], p2x, p2y, z_m(z2), su_a[ic], sv_a[ic], pl_tex, band, 2, 15, false, false)
-            elseif shadow_tex then
-                draw_tri_tex(p0x, p0y, z_m(z0), su_a[ia], sv_a[ia], p1x, p1y, z_m(z1), su_a[ib], sv_a[ib], p2x, p2y, z_m(z2), su_a[ic], sv_a[ic], pl_tex, 5, 2, 15, false, false)
-                local l0, l1, l2 = sl_a[ia], sl_a[ib], sl_a[ic]
-                if l0 < 0.96 or l1 < 0.96 or l2 < 0.96 then
-                    draw_tri_tex(
-                        p0x, p0y, z_m(z0 * 0.995), l0, sv_a[ia] * 3.0,
-                        p1x, p1y, z_m(z1 * 0.995), l1, sv_a[ib] * 3.0,
-                        p2x, p2y, z_m(z2 * 0.995), l2, sv_a[ic] * 3.0,
-                        shadow_tex, 0, 2, 15, true, false
+            elseif shade_mode == "BAYER" then
+                local nl = sqrt(nx * nx + ny * ny + nz * nz)
+                local inv_nl = (nl > 1e-5) and (1.0 / nl) or 0.0
+                local nnx, nny, nnz = nx * inv_nl, ny * inv_nl, nz * inv_nl
+                local mx, my, mz = (x0 + x1 + x2) * 0.3333, (y0 + y1 + y2) * 0.3333, (z0 + z1 + z2) * 0.3333
+                local band, sh_op = lighting.planet_face_shade(
+                    mx, my, mz - z_dist, nnx, nny, nnz, slx, sly, slz,
+                    d.rings and sub.kind ~= "star", rnx, -rny_t, rnz_t, r_in2, r_out2,
+                    occ_cam, 0, 0, z_dist, d_idx
+                )
+                draw_tri_tex(p0x, p0y, z_m(z0), su_a[ia], sv_a[ia], p1x, p1y, z_m(z1), su_a[ib], sv_a[ib], p2x, p2y, z_m(z2), su_a[ic], sv_a[ic], pl_tex, band, 2, 15, false, false)
+                if sh_op > 0 and vdp.draw_tri then
+                    vdp.draw_tri(
+                        p0x, p0y, z_m(z0 * 0.995),
+                        p1x, p1y, z_m(z1 * 0.995),
+                        p2x, p2y, z_m(z2 * 0.995),
+                        pal.COL_BLACK, 0, 2, sh_op, false
                     )
                 end
             else

@@ -90,6 +90,41 @@ function M.planet_vertex_u(vx_l, vy_l, vz_l, inv_rad, slx, sly, slz, has_ring, r
     return max(0.02, min(0.98, (ndotl + 0.35) / 0.90))
 end
 
+-- Screen-space Bayer shadow opacity (0 = no shadow, 14 = deep night) + base band for 3D planets
+function M.planet_face_shade(vx_l, vy_l, vz_l, nnx, nny, nnz, slx, sly, slz, has_ring, rnx, rny, rnz, r_in2, r_out2, occ_list, body_cx, body_cy, body_cz, dither_idx)
+    local ndotl = nnx * slx + nny * sly + nnz * slz
+
+    if has_ring and ndotl > -0.05 then
+        local rf = M.ring_shadow_factor(vx_l, vy_l, vz_l, slx, sly, slz, rnx, rny, rnz, r_in2, r_out2)
+        if rf < 1.0 then
+            ndotl = min(ndotl, -0.35 + rf * 0.55)
+        end
+    end
+
+    if occ_list and ndotl > -0.05 then
+        local px = body_cx + vx_l
+        local py = body_cy + vy_l
+        local pz = body_cz + vz_l
+        for i = 1, #occ_list do
+            local o = occ_list[i]
+            local ef = M.sphere_eclipse_factor(px, py, pz, slx, sly, slz, o.cx, o.cy, o.cz, o.rad)
+            if ef < 1.0 then
+                ndotl = min(ndotl, -0.35 + ef * 0.55)
+            end
+        end
+    end
+
+    local dither = M.bayer_offset(dither_idx or 0)
+    local base_band = (ndotl > 0.55) and 6 or 5
+    -- Map ndotl in [-0.35 .. 0.45] -> shadow opacity [14 .. 0]
+    if ndotl >= 0.45 then
+        return base_band, 0
+    end
+    local dark_t = max(0.0, min(1.0, (0.45 - ndotl) / 0.80))
+    local sh_op = floor(max(0, min(14, dark_t * 14.0 + dither * 0.8)) + 0.5)
+    return base_band, sh_op
+end
+
 -- Ring segment lighting + planet-on-ring shadow with penumbra
 function M.ring_segment_light(mx, my, mz, r_mid, sdx, sdy, sdz, n_x, n_y, n_z, planet_rad, occ_list, bx, by, bz)
     local nl = abs(n_x * sdx + n_y * sdy + n_z * sdz)
