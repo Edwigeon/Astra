@@ -58,6 +58,7 @@ local DEV_CAM = {
     fx = 0, fy = 0, fz = 1,
     star = { x = 0, y = 0, z = 0 },
     dist_circles = {},
+    tx_x = {}, tx_y = {}, tx_z = {},
     time = 0,
 }
 

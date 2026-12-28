@@ -272,13 +272,38 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     local lvy = slx * vyx + sly * vyy + slz * vyz
     local lvz = slx * vzx + sly * vzy + slz * vzz
 
-    local r_cov = ir + 2
-    local y0 = max(min_y, sy - r_cov)
-    local y1 = min(max_y, sy + r_cov)
+    local rad = b.rad * 1.004
+    local rad2 = rad * rad
+    local inv_rad = 1.0 / rad
+    local c_sph = bcx * bcx + bcy * bcy + bcz * bcz - rad2
+    if c_sph <= 0 then return end
+    local A_s = bcx * bcx - c_sph
+    if A_s >= -1e-6 then return end
+
+    -- Exact perspective vertical bounds of the 3D sphere silhouette
+    local y_top, y_bot = sy - ir - 2, sy + ir + 2
+    local ya = rad2 - bcz * bcz
+    if ya < -1e-4 then
+        local yb = bcy * bcz
+        local yc = rad2 - bcy * bcy
+        local yd = yb * yb - ya * yc
+        if yd > 0.0 then
+            local ysd = sqrt(yd)
+            local ry_t = (-yb + ysd) / ya
+            local ry_b = (-yb - ysd) / ya
+            if ry_t > ry_b then ry_t, ry_b = ry_b, ry_t end
+            y_top = cy_p2 + ry_t * focal_p2
+            y_bot = cy_p2 + ry_b * focal_p2
+        end
+    end
+    local sy_p = (y_top + y_bot) * 0.5
+    local inv_ry = 1.0 / max(1.0, (y_bot - y_top) * 0.5 + 1.0)
+
+    local y0 = max(min_y, floor(y_top) - 1)
+    local y1 = min(max_y, math.ceil(y_bot) + 1)
     if y1 < y0 then return end
 
-    local step_y = (ir >= 160) and 2 or 1
-    local inv_r = 1.0 / max(1, r_cov)
+    local step_y = (ir >= 130) and 3 or ((ir >= 60) and 2 or 1)
 
     local has_ring = b.has_ring == true
     local rnx, rny, rnz = 0, 1, 0
@@ -287,99 +312,118 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     end
     local has_occ = (occ_cam ~= nil and #occ_cam > 0)
     local needs_extra_shadow = has_ring or has_occ
-    local rad = b.rad * 1.003
-    local inv_rad = 1.0 / rad
     local r_in2, r_out2 = (b.rad * 1.30)^2, (b.rad * 2.08)^2
-    local c_sph = bcx * bcx + bcy * bcy + bcz * bcz - rad * rad
     local inv_f = 1.0 / focal_p2
     local ring_shadow_fn = lighting.ring_shadow_factor
     local eclipse_fn = lighting.sphere_eclipse_factor
     local step_x = max(3, floor(ir / 24))
+    local nlx, nly, nlz = -lvx, -lvy, -lvz
 
     for y = y0, y1, step_y do
         local h_row = min(step_y, y1 - y + 1)
-        local ny = ((y + (h_row - 1) * 0.5) - sy) * inv_r
-        local c2 = 1.0 - ny * ny
-        if c2 > 1e-4 then
+        local y_mid = y + (h_row - 1) * 0.5
+        local ry = (y_mid - cy_p2) * inv_f
+        local ry2_1 = ry * ry + 1.0
+        local ry_bcy_bcz = ry * bcy + bcz
+
+        local B_s = bcx * ry_bcy_bcz
+        local C_s = ry_bcy_bcz * ry_bcy_bcz - ry2_1 * c_sph
+        local D_s = B_s * B_s - A_s * C_s
+        if D_s > 0.0 then
+            local sd_s = sqrt(D_s)
+            local rx_l = (-B_s + sd_s) / A_s
+            local rx_r = (-B_s - sd_s) / A_s
+            if rx_l > rx_r then rx_l, rx_r = rx_r, rx_l end
+
+            local xl_ex = cx_p2 + rx_l * focal_p2
+            local xr_ex = cx_p2 + rx_r * focal_p2
+            local sx_row = (xl_ex + xr_ex) * 0.5
+            local hw_row = (xr_ex - xl_ex) * 0.5 + 1.5
+
+            local ny = (y_mid - sy_p) * inv_ry
+            if ny < -0.999 then ny = -0.999 elseif ny > 0.999 then ny = 0.999 end
+            local c2 = 1.0 - ny * ny
             local c = sqrt(c2)
-            local hw = floor(c * r_cov + 0.5)
-            if hw >= 1 then
-                local inv_c = hw / c
-                -- Smooth 8-step Bayer dither gradient (op 1..13) -> solid pitch-black COL_VOID umbra (15)
-                local a1, b1, c1, d1 = solve_lit_spans(c, c2, ny, -lvx, -lvy, -lvz, -0.32)
-                emit_u_span(a1, b1, c1, d1, inv_c, sx, y, h_row, 1, min_x, max_x, fill_rect, fill_dither)
+            local inv_c = hw_row / c
 
-                local a2, b2, c2s, d2 = solve_lit_spans(c, c2, ny, -lvx, -lvy, -lvz, -0.24)
-                emit_u_span(a2, b2, c2s, d2, inv_c, sx, y, h_row, 3, min_x, max_x, fill_rect, fill_dither)
+            -- Early-out: check outermost dither band first; if nil, entire row is 100% lit
+            local a1, b1, c1, d1 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.32)
+            if a1 then
+                -- Check innermost solid umbra; if full row [-c, c], draw once and skip dither bands
+                local a8, b8, c8, d8 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.24)
+                if a8 and not c8 and a8 <= -c + 1e-4 and b8 >= c - 1e-4 then
+                    emit_u_span(a8, b8, nil, nil, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
+                else
+                    emit_u_span(a1, b1, c1, d1, inv_c, sx_row, y, h_row, 1, min_x, max_x, fill_rect, fill_dither)
 
-                local a3, b3, c3, d3 = solve_lit_spans(c, c2, ny, -lvx, -lvy, -lvz, -0.16)
-                emit_u_span(a3, b3, c3, d3, inv_c, sx, y, h_row, 5, min_x, max_x, fill_rect, fill_dither)
+                    local a2, b2, c2s, d2 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.24)
+                    emit_u_span(a2, b2, c2s, d2, inv_c, sx_row, y, h_row, 3, min_x, max_x, fill_rect, fill_dither)
 
-                local a4, b4, c4, d4 = solve_lit_spans(c, c2, ny, -lvx, -lvy, -lvz, -0.08)
-                emit_u_span(a4, b4, c4, d4, inv_c, sx, y, h_row, 7, min_x, max_x, fill_rect, fill_dither)
+                    local a3, b3, c3, d3 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.16)
+                    emit_u_span(a3, b3, c3, d3, inv_c, sx_row, y, h_row, 5, min_x, max_x, fill_rect, fill_dither)
 
-                local a5, b5, c5, d5 = solve_lit_spans(c, c2, ny, -lvx, -lvy, -lvz, 0.00)
-                emit_u_span(a5, b5, c5, d5, inv_c, sx, y, h_row, 9, min_x, max_x, fill_rect, fill_dither)
+                    local a4, b4, c4, d4 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.08)
+                    emit_u_span(a4, b4, c4, d4, inv_c, sx_row, y, h_row, 7, min_x, max_x, fill_rect, fill_dither)
 
-                local a6, b6, c6, d6 = solve_lit_spans(c, c2, ny, -lvx, -lvy, -lvz, 0.08)
-                emit_u_span(a6, b6, c6, d6, inv_c, sx, y, h_row, 11, min_x, max_x, fill_rect, fill_dither)
+                    local a5, b5, c5, d5 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.00)
+                    emit_u_span(a5, b5, c5, d5, inv_c, sx_row, y, h_row, 9, min_x, max_x, fill_rect, fill_dither)
 
-                local a7, b7, c7, d7 = solve_lit_spans(c, c2, ny, -lvx, -lvy, -lvz, 0.16)
-                emit_u_span(a7, b7, c7, d7, inv_c, sx, y, h_row, 13, min_x, max_x, fill_rect, fill_dither)
+                    local a6, b6, c6, d6 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.08)
+                    emit_u_span(a6, b6, c6, d6, inv_c, sx_row, y, h_row, 11, min_x, max_x, fill_rect, fill_dither)
 
-                local a8, b8, c8, d8 = solve_lit_spans(c, c2, ny, -lvx, -lvy, -lvz, 0.24)
-                emit_u_span(a8, b8, c8, d8, inv_c, sx, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
+                    local a7, b7, c7, d7 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.16)
+                    emit_u_span(a7, b7, c7, d7, inv_c, sx_row, y, h_row, 13, min_x, max_x, fill_rect, fill_dither)
 
-                -- Ring & moon eclipse shadows on the lit hemisphere
-                if needs_extra_shadow and c_sph > 0 then
-                    local xl_row = max(min_x, sx - hw)
-                    local xr_row = min(max_x, sx + hw)
-                    if xr_row >= xl_row then
-                        local ry = ((y + (h_row - 1) * 0.5) - cy_p2) * inv_f
-                        local ry2_1 = ry * ry + 1.0
-                        local ry_bcy_bcz = ry * bcy + bcz
-                        local run_x, run_op = xl_row, -1
-                        for x = xl_row, xr_row, step_x do
-                            local rx = (x - cx_p2) * inv_f
-                            local a = rx * rx + ry2_1
-                            local b_dot = rx * bcx + ry_bcy_bcz
-                            local disc = b_dot * b_dot - a * c_sph
-                            local op = 0
-                            if disc >= 0.0 then
-                                local t = (b_dot - sqrt(disc)) / a
-                                if t > 1.0 then
-                                    local vx_l = t * rx - bcx
-                                    local vy_l = t * ry - bcy
-                                    local vz_l = t - bcz
-                                    local ndotl = (vx_l * slx + vy_l * sly + vz_l * slz) * inv_rad
-                                    if ndotl > -0.05 then
-                                        local sh_f = 1.0
-                                        if has_ring then
-                                            sh_f = min(sh_f, ring_shadow_fn(vx_l, vy_l, vz_l, slx, sly, slz, rnx, rny, rnz, r_in2, r_out2))
+                    emit_u_span(a8, b8, c8, d8, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
+                end
+            end
+
+            -- Ring & moon eclipse shadows on the lit hemisphere
+            if needs_extra_shadow then
+                local xl_row = max(min_x, floor(xl_ex + 0.5))
+                local xr_row = min(max_x, floor(xr_ex + 0.5))
+                if xr_row >= xl_row then
+                    local run_x, run_op = xl_row, -1
+                    for x = xl_row, xr_row, step_x do
+                        local rx = (x - cx_p2) * inv_f
+                        local a = rx * rx + ry2_1
+                        local b_dot = rx * bcx + ry_bcy_bcz
+                        local disc = b_dot * b_dot - a * c_sph
+                        local op = 0
+                        if disc >= 0.0 then
+                            local t = (b_dot - sqrt(disc)) / a
+                            if t > 1.0 then
+                                local vx_l = t * rx - bcx
+                                local vy_l = t * ry - bcy
+                                local vz_l = t - bcz
+                                local ndotl = (vx_l * slx + vy_l * sly + vz_l * slz) * inv_rad
+                                if ndotl > -0.05 then
+                                    local sh_f = 1.0
+                                    if has_ring then
+                                        sh_f = min(sh_f, ring_shadow_fn(vx_l, vy_l, vz_l, slx, sly, slz, rnx, rny, rnz, r_in2, r_out2))
+                                    end
+                                    if has_occ then
+                                        local px, py, pz = bcx + vx_l, bcy + vy_l, bcz + vz_l
+                                        for oi = 1, #occ_cam do
+                                            local o = occ_cam[oi]
+                                            sh_f = min(sh_f, eclipse_fn(px, py, pz, slx, sly, slz, o.cx, o.cy, o.cz, o.rad))
                                         end
-                                        if has_occ then
-                                            local px, py, pz = bcx + vx_l, bcy + vy_l, bcz + vz_l
-                                            for oi = 1, #occ_cam do
-                                                local o = occ_cam[oi]
-                                                sh_f = min(sh_f, eclipse_fn(px, py, pz, slx, sly, slz, o.cx, o.cy, o.cz, o.rad))
-                                            end
-                                        end
-                                        if sh_f < 0.99 then
-                                            op = (sh_f <= 0.30) and 12 or 6
-                                        end
+                                    end
+                                    if sh_f < 0.99 then
+                                        op = (sh_f <= 0.30) and 12 or 6
                                     end
                                 end
                             end
-                            if op ~= run_op then
-                                if run_op > 0 and x > run_x then
-                                    fill_dither(run_x, y, x - run_x, h_row, pal.COL_VOID, run_op, 2)
-                                end
-                                run_x, run_op = x, op
+                        end
+                        if op ~= run_op then
+                            if run_op > 0 and x > run_x then
+                                fill_dither(run_x, y, x - run_x, h_row, pal.COL_VOID, run_op, 2)
                             end
+                            run_x, run_op = x, op
                         end
-                        if run_op > 0 and xr_row >= run_x then
-                            fill_dither(run_x, y, xr_row - run_x + 1, h_row, pal.COL_VOID, run_op, 2)
-                        end
+                    end
+                    if run_op > 0 and xr_row >= run_x then
+                        fill_dither(run_x, y, xr_row - run_x + 1, h_row, pal.COL_VOID, run_op, 2)
                     end
                 end
             end

@@ -136,6 +136,9 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
     local cry, sry = cos(ry), sin(ry)
     local crz, srz = cos(rz), sin(rz)
     local tx, ty, tz = state.tx_x, state.tx_y, state.tx_z
+    if not tx then tx = {}; state.tx_x = tx end
+    if not ty then ty = {}; state.tx_y = ty end
+    if not tz then tz = {}; state.tx_z = tz end
 
     for i = 1, #verts do
         local p = verts[i]
