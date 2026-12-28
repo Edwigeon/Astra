@@ -50,10 +50,11 @@ end
 local function get_main_items(state)
     local items = {}
     if state.has_save then items[#items + 1] = { id = "continue", label = "CONTINUE COMMANDER" } end
-    items[#items + 1] = { id = "new",      label = "NEW COMMANDER" }
-    items[#items + 1] = { id = "settings", label = "OPTIONS / SETTINGS" }
-    items[#items + 1] = { id = "controls", label = "CONTROLS" }
-    items[#items + 1] = { id = "quit",     label = "QUIT" }
+    items[#items + 1] = { id = "new",       label = "NEW COMMANDER" }
+    items[#items + 1] = { id = "settings",  label = "OPTIONS / SETTINGS" }
+    items[#items + 1] = { id = "controls",  label = "CONTROLS" }
+    items[#items + 1] = { id = "dev_tools", label = "DEV TOOLS" }
+    items[#items + 1] = { id = "quit",      label = "QUIT" }
     return items
 end
 
@@ -250,17 +251,17 @@ function M.draw(state, cx, cy, cw, ch)
     end
 
     if is_title then
-        draw_text("A S T R A", ox + floor(mw * 0.5) - 72, oy + 16, 2, pal.COL_CYAN, 2)
-        draw_text("OPEN-WORLD 6-DOF SPACE SIMULATION", ox + floor(mw * 0.5) - 132, oy + 42, 1, pal.COL_SILVER, 2)
+        draw_text("A S T R A", ox + floor(mw * 0.5) - 72, oy + 14, 2, pal.COL_CYAN, 2)
+        draw_text("OPEN-WORLD 6-DOF SPACE SIMULATION", ox + floor(mw * 0.5) - 132, oy + 38, 1, pal.COL_SILVER, 2)
         local items = get_main_items(state)
         for i = 1, #items do
-            local ry = oy + 68 + (i - 1) * 28
+            local ry = oy + 64 + (i - 1) * 26
             local sel = (i == cur)
-            fill(ox + 44, ry, mw - 88, 22, sel and pal.COL_AZURE_1 or pal.COL_SLATE_1, 2)
-            draw_rect(ox + 44, ry, mw - 88, 22, sel and pal.COL_CYAN or pal.COL_SLATE_2, 2)
-            draw_text(items[i].label, ox + floor(mw * 0.5) - (#items[i].label * 4), ry + 7, 1, sel and pal.COL_WHITE or pal.COL_SILVER, 2)
+            fill(ox + 44, ry, mw - 88, 21, sel and pal.COL_AZURE_1 or pal.COL_SLATE_1, 2)
+            draw_rect(ox + 44, ry, mw - 88, 21, sel and pal.COL_CYAN or pal.COL_SLATE_2, 2)
+            draw_text(items[i].label, ox + floor(mw * 0.5) - (#items[i].label * 4), ry + 6, 1, sel and pal.COL_WHITE or pal.COL_SILVER, 2)
         end
-        draw_text("[UP/DN] SELECT  [ENTER/CLICK] CONFIRM", ox + floor(mw * 0.5) - 148, oy + mh - 16, 1, pal.COL_GOLD, 2)
+        draw_text("[UP/DN] SELECT  [ENTER/CLICK] CONFIRM", ox + floor(mw * 0.5) - 148, oy + mh - 15, 1, pal.COL_GOLD, 2)
     else
         draw_text("ASTRA // FLIGHT PAUSED", ox + 14, oy + 10, 1, pal.COL_CYAN, 2)
         draw_text("[ESC] RESUME", ox + mw - 108, oy + 10, 1, pal.COL_GOLD, 2)
@@ -305,6 +306,8 @@ local function activate_item(state, id, on_quit)
         save.save_game(state); state.has_save = save.exists()
         if _G._astra_unload_world then _G._astra_unload_world(state) end
         state.help_open, state.map_open, state.menu_sub, state.menu_cursor, state.phase = false, false, nil, 1, "TITLE"
+    elseif id == "dev_tools" then
+        if _G._astra_start_dev_tools then _G._astra_start_dev_tools(state) end
     elseif id == "quit" and on_quit then on_quit() end
     sfx.play_sfx(state, "ui_click")
 end
@@ -455,7 +458,7 @@ function M.handle_click(state, cw, ch, lx, ly, on_quit)
         return true
     elseif is_title then
         local items = get_main_items(state)
-        local idx = floor((ly - (oy + 68)) / 28) + 1
+        local idx = floor((ly - (oy + 64)) / 26) + 1
         if idx >= 1 and idx <= #items then state.menu_cursor = idx; activate_item(state, items[idx].id, on_quit) end
         return true
     else

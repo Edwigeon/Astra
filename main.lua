@@ -63,12 +63,17 @@ local pal     = load_mod("data/palette.dat")
 local state_m = load_mod("core/state")
 local menu_m  = load_mod("ui/menu")
 
-local sim, renderer, input_m = nil, nil, nil
+local sim, renderer, input_m, dev_tools = nil, nil, nil, nil
 
 local function ensure_game_loaded()
     if not sim then sim = load_mod("sim/init") end
     if not renderer then renderer = load_mod("render/renderer") end
     if not input_m then input_m = load_mod("ui/input") end
+end
+
+_G._astra_start_dev_tools = function(st)
+    if not dev_tools then dev_tools = load_mod("dev/tools") end
+    dev_tools.enter(st)
 end
 
 _G._astra_start_game = function(st, mode)
@@ -159,7 +164,9 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
     end
 
     local function draw_scene(cx, cy, cw, ch)
-        if state.phase == "TITLE" or not renderer then
+        if state.phase == "DEV_TOOLS" and dev_tools then
+            dev_tools.draw(state, cx, cy, cw, ch)
+        elseif state.phase == "TITLE" or not renderer then
             menu_m.draw_title_scene(state, cx, cy, cw, ch)
         else
             renderer.draw_frame(state, cx, cy, cw, ch)
@@ -183,7 +190,9 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
         if not state.user_windowed and ui.set_game_mode and ui.is_game_mode then
             if not ui.is_game_mode() then
                 if state._was_game_mode and (state._frame_tick - (state._esc_frame or -999)) > 4 then
-                    if state.map_open then
+                    if state.phase == "DEV_TOOLS" and dev_tools then
+                        dev_tools.exit(state)
+                    elseif state.map_open then
                         state.map_open = false
                     elseif state.phase == "TITLE" then
                         if state.rebinding_action then
@@ -210,7 +219,9 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
             state._was_game_mode = true
         end
         local cx, cy, cw, ch = w:client_rect()
-        if state.phase == "TITLE" or not sim then
+        if state.phase == "DEV_TOOLS" and dev_tools then
+            dev_tools.step(state, 1.0 / 60.0)
+        elseif state.phase == "TITLE" or not sim then
             state.time = (state.time or 0) + (1.0 / 60.0)
             poll_title_gamepad(state)
         else
@@ -225,14 +236,16 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
 
     win.on_scroll = function(_w, _wx, wy)
         if wy and wy ~= 0 then
-            if not menu_m.handle_scroll(state, wy) and sim and state.phase ~= "TITLE" then
+            if state.phase == "DEV_TOOLS" and dev_tools then
+                dev_tools.handle_scroll(state, wy)
+            elseif not menu_m.handle_scroll(state, wy) and sim and state.phase ~= "TITLE" then
                 sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07)
             end
         end
     end
 
     win.on_right_click = function(_w, _lx, _ly)
-        if state.phase == "TITLE" then return end
+        if state.phase == "TITLE" or state.phase == "DEV_TOOLS" then return end
         if state.help_open then
             state.help_open = false
             state.menu_sub = nil
@@ -243,7 +256,9 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
 
     win.on_click = function(w, lx, ly)
         local _, _, cw, ch = w:client_rect()
-        if state.phase == "TITLE" or not input_m then
+        if state.phase == "DEV_TOOLS" and dev_tools then
+            dev_tools.handle_click(state, cw, ch, lx, ly)
+        elseif state.phase == "TITLE" or not input_m then
             menu_m.handle_click(state, cw, ch, lx, ly, on_quit)
         else
             input_m.handle_click(state, cw, ch, lx, ly, on_quit)
@@ -251,7 +266,15 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
     end
 
     win.on_key = function(_w, key, is_special)
-        if state.phase == "TITLE" or not input_m then
+        if state.phase == "DEV_TOOLS" and dev_tools then
+            local nk = type(key) == "string" and key:lower() or ""
+            if is_special and nk == "f11" and ui and ui.set_game_mode and win then
+                state.user_windowed = not state.user_windowed
+                ui.set_game_mode(not state.user_windowed, win)
+                return
+            end
+            dev_tools.handle_key(state, key, is_special)
+        elseif state.phase == "TITLE" or not input_m then
             local nk = type(key) == "string" and key:lower() or ""
             if is_special and nk == "f11" and ui and ui.set_game_mode and win then
                 state.user_windowed = not state.user_windowed
@@ -285,7 +308,10 @@ local function run_standalone()
         if input and input.button_pressed and input.button_pressed("B") and state.phase ~= "PLAY" and not state.menu_sub then
             running = false; return
         end
-        if state.phase == "TITLE" or not sim then
+        if state.phase == "DEV_TOOLS" and dev_tools then
+            dev_tools.step(state, 1.0 / 60.0)
+            dev_tools.draw(state, 0, 0, 720, 432)
+        elseif state.phase == "TITLE" or not sim then
             state.time = (state.time or 0) + (1.0 / 60.0)
             poll_title_gamepad(state)
             menu_m.draw_title_scene(state, 0, 0, 720, 432)
