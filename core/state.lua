@@ -56,6 +56,7 @@ function M.new()
         bounties = {},
         reputation = {},
         settings = {
+            control_mode = "MOUSE",
             mouse_sens = 1.0,
             invert_pitch = false,
             deadzone = 0.08,

@@ -77,6 +77,7 @@ function M.build_snapshot(state)
         bounties = state.bounties or {},
         reputation = state.reputation or {},
         settings = {
+            control_mode = (state.settings and state.settings.control_mode) or ((state.settings and state.settings.gamepad) and "GAMEPAD" or "MOUSE"),
             mouse_sens = (state.settings and state.settings.mouse_sens) or 1.0,
             invert_pitch = (state.settings and state.settings.invert_pitch) == true,
             deadzone = (state.settings and state.settings.deadzone) or 0.08,

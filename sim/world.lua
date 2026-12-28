@@ -222,16 +222,40 @@ function M.enter_system(state, sys_id)
 
     local st1 = state.stations[1]
     if st1 then
-        state.px, state.py, state.pz = st1.x, st1.y, st1.z - 62
-        state.near_station, state.station_dist = st1, 62.0
+        local pl = st1.pl_idx and state.planets and state.planets[st1.pl_idx]
+        local nx, nz = 0, 1
+        if pl then
+            local dx, dz = st1.x - pl.x, st1.z - pl.z
+            local dl = math.sqrt(dx * dx + dz * dz)
+            if dl > 1.0 then nx, nz = dx / dl, dz / dl end
+        end
+        local tx, tz = -nz, nx
+        local spawn_d = 90.0
+        state.px = st1.x + nx * 48.0 + tx * 76.0
+        state.py = st1.y
+        state.pz = st1.z + nz * 48.0 + tz * 76.0
+        local fdx, fdy, fdz = st1.x - state.px, st1.y - state.py, st1.z - state.pz
+        local fl = math.sqrt(fdx * fdx + fdy * fdy + fdz * fdz)
+        if fl > 1e-4 then
+            state.fx, state.fy, state.fz = fdx / fl, fdy / fl, fdz / fl
+        else
+            state.fx, state.fy, state.fz = 0, 0, 1
+        end
+        state.ux, state.uy, state.uz = 0, 1, 0
+        state.rx = state.uy * state.fz - state.uz * state.fy
+        state.ry = state.uz * state.fx - state.ux * state.fz
+        state.rz = state.ux * state.fy - state.uy * state.fx
+        local rl = math.sqrt(state.rx * state.rx + state.ry * state.ry + state.rz * state.rz)
+        if rl > 1e-4 then state.rx, state.ry, state.rz = state.rx / rl, state.ry / rl, state.rz / rl end
+        state.near_station, state.station_dist = st1, spawn_d
     else
-        state.px, state.py, state.pz = 0, 0, -1400
+        state.px, state.py, state.pz = 0, 0, -250000
+        state.rx, state.ry, state.rz = 1, 0, 0
+        state.ux, state.uy, state.uz = 0, 1, 0
+        state.fx, state.fy, state.fz = 0, 0, 1
     end
-    state.rx, state.ry, state.rz = 1, 0, 0
-    state.ux, state.uy, state.uz = 0, 1, 0
-    state.fx, state.fy, state.fz = 0, 0, 1
-    state.vx, state.vy, state.vz = 0, 0, 8.0
-    state.vel_x, state.vel_y, state.vel_z = 0, 0, 8.0
+    state.vx, state.vy, state.vz = state.fx * 8.0, state.fy * 8.0, state.fz * 8.0
+    state.vel_x, state.vel_y, state.vel_z = state.vx, state.vy, state.vz
     state.speed = 8.0
 
     combat.spawn_wave(state, 1)
@@ -290,13 +314,18 @@ function M.continue_game(state)
     state.reputation = snap.reputation or {}
     if snap.settings then
         state.settings = state.settings or {}
+        local mode = snap.settings.control_mode
+        if mode ~= "MOUSE" and mode ~= "GAMEPAD" then
+            mode = (snap.settings.gamepad == true) and "GAMEPAD" or "MOUSE"
+        end
+        state.settings.control_mode = mode
         state.settings.mouse_sens = snap.settings.mouse_sens or 1.0
         state.settings.invert_pitch = snap.settings.invert_pitch == true
         state.settings.deadzone = snap.settings.deadzone or 0.08
-        state.settings.gamepad = snap.settings.gamepad == true
+        state.settings.gamepad = (mode == "GAMEPAD")
         state.muted = snap.settings.muted == true
         state.show_perf = snap.settings.show_perf ~= false
-        state.mouse_flight = snap.settings.mouse_flight ~= false
+        state.mouse_flight = (mode == "MOUSE") and (snap.settings.mouse_flight ~= false)
         state.orbital_lines = snap.settings.orbital_lines ~= false
         state.settings.binds = ctrl.clone_binds(snap.settings.binds)
     end

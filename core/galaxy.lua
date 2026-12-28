@@ -127,9 +127,9 @@ function M.generate_system_layout(sys_info)
 
         if p == 1 or has_port then
             local is_citadel = (p == 1)
-            local local_r = rad + (is_citadel and 1800 or 1500)
+            local local_r = rad + (is_citadel and 6500 or 5000)
             local local_ang = ((s % 628) / 100.0)
-            local local_y = is_citadel and 180 or 200
+            local local_y = is_citadel and 240 or 220
             local local_omega = is_citadel and 0.004 or 0.005
             local st = {
                 name = is_citadel and (sys_info.name .. " CITADEL") or (sys_info.name .. " " .. tostring(p) .. " OUTPOST"),

@@ -275,7 +275,8 @@ function M.draw_side_drawers(state, cx, cy, cw, view_h)
         draw_text("[Z] FA      : " .. ((state.flight_assist ~= false) and "ON" or "OFF"), dx0 + 6, dy0 + 82, 1, pal.COL_VERDANT_3, 2)
         draw_text("[O] ORBITS  : " .. (state.orbital_lines and "ON" or "OFF"), dx0 + 6, dy0 + 96, 1, pal.COL_CYAN, 2)
         draw_text("[U] C.ASSIST: " .. (state.cruise_assist and "ON" or "OFF"), dx0 + 6, dy0 + 110, 1, pal.COL_CYAN, 2)
-        draw_text("[M] M.FLIGHT: " .. (state.mouse_flight and "ON" or "OFF"), dx0 + 6, dy0 + 124, 1, pal.COL_CYAN, 2)
+        local cmode = (state.settings and state.settings.control_mode) or ((state.settings and state.settings.gamepad) and "GAMEPAD" or "MOUSE")
+        draw_text("[M] MODE    : " .. cmode, dx0 + 6, dy0 + 124, 1, pal.COL_CYAN, 2)
         draw_text("SOI: " .. (state.soi_name or "DEEP SPACE"):sub(1, 16), dx0 + 6, dy0 + 144, 1, pal.COL_SLATE_3, 2)
     end
 end

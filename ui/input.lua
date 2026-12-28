@@ -117,7 +117,7 @@ function M.handle_key(state, win, key, is_special, on_quit)
     elseif bind_match(binds, "throttle_down", nk) then
         if trigger_hold("k_td", "k_td_lvl") then sim.adjust_throttle(state, -0.015) end
     elseif bind_match(binds, "fire", nk) then state.k_fire = ctrl.KEY_HOLD
-    elseif bind_match(binds, "supercruise", nk) or (not is_special and nk == "b") then
+    elseif bind_match(binds, "supercruise", nk) then
         sim.toggle_supercruise(state)
     elseif bind_match(binds, "drawer_nav", nk) and state.phase == "PLAY" and not state.map_open then
         state.drawer_left = not state.drawer_left; sfx.play_sfx(state, "ui_click")
@@ -171,7 +171,7 @@ function M.handle_key(state, win, key, is_special, on_quit)
                     state.orbit_assist = { body = body, radius = r_orb }
                     state.cruise_assist = false
                     state.autodock = nil
-                    if state.supercruise then flight.toggle_supercruise(state) end
+                    if state.supercruise then sim.toggle_supercruise(state) end
                     state.msg = "ORBITING " .. string.upper(body.name or "BODY")
                     state.msg_t = 1.6
                     sfx.play_sfx(state, "nav_lock")
@@ -189,17 +189,29 @@ function M.handle_key(state, win, key, is_special, on_quit)
     elseif bind_match(binds, "dock", nk) then
         if state.phase == "DOCKED" then sim.undock(state)
         elseif state.phase == "PLAY" then sim.try_dock(state) end
-    elseif not is_special and nk == "m" then
-        if state.map_open then state.map_tab = (state.map_tab == "GALAXY") and "SYSTEM" or "GALAXY"
-        else state.mouse_flight = not state.mouse_flight end
+    elseif not is_special and nk == "m" and state.map_open then
+        state.map_tab = (state.map_tab == "GALAXY") and "SYSTEM" or "GALAXY"
     elseif not is_special and nk == "r" and state.map_open and state.map_tab ~= "SYSTEM" then
         local flts = { "ALL", "Agricultural", "Industrial", "Mining", "High-Tech", "Anarchy" }
         local cur, nxt = state.map_filter or "ALL", flts[1]
         for i = 1, #flts do if flts[i] == cur then nxt = flts[(i % #flts) + 1]; break end end
         state.map_filter = nxt; sfx.play_sfx(state, "ui_click")
-    elseif not is_special and nk == "t" then state.show_perf = not state.show_perf
-    elseif not is_special and nk == "n" then state.muted = not state.muted
-    elseif not is_special and nk == "f" then
+    elseif bind_match(binds, "toggle_mode", nk) and not state.map_open then
+        state.settings = state.settings or {}
+        local cur_mode = state.settings.control_mode or (state.settings.gamepad and "GAMEPAD" or "MOUSE")
+        local new_mode = (cur_mode == "MOUSE") and "GAMEPAD" or "MOUSE"
+        state.settings.control_mode = new_mode
+        state.settings.gamepad = (new_mode == "GAMEPAD")
+        state.mouse_flight = (new_mode == "MOUSE")
+        state.msg = (new_mode == "MOUSE") and "CONTROL MODE: MOUSE (KB+M)" or "CONTROL MODE: GAMEPAD"
+        state.msg_t = 1.6
+        sfx.play_sfx(state, "ui_click")
+        save.save_game(state)
+    elseif bind_match(binds, "perf_hud", nk) then
+        state.show_perf = not state.show_perf
+    elseif bind_match(binds, "mute_audio", nk) then
+        state.muted = not state.muted
+    elseif bind_match(binds, "fullscreen", nk) then
         state.user_windowed = not state.user_windowed
         if ui and ui.set_game_mode and win then ui.set_game_mode(not state.user_windowed, win)
         elseif win and win.toggle_fullscreen then win:toggle_fullscreen() end
@@ -257,7 +269,8 @@ end
 
 function M.update_mouse_flight(state, cx, cy, cw, ch)
     local input = _G.input
-    if not state.mouse_flight or state.phase ~= "PLAY" or state.map_open or state.help_open or not (input and input.pointer_pos) then
+    local mode = (state.settings and state.settings.control_mode) or ((state.settings and state.settings.gamepad) and "GAMEPAD" or "MOUSE")
+    if mode ~= "MOUSE" or not state.mouse_flight or state.phase ~= "PLAY" or state.map_open or state.help_open or not (input and input.pointer_pos) then
         state.mouse_yaw, state.mouse_pitch, state.mouse_nx, state.mouse_ny = 0, 0, 0, 0; return
     end
     local dash_h = math.max(54, math.min(76, math.floor(ch * 0.23)))
@@ -285,19 +298,22 @@ end
 function M.poll_gamepad(state)
     local input = _G.input
     if not input or not input.button_down then return end
-    local is_desktop = (_G.desktop and _G.desktop.running)
-    local gp_on = (not is_desktop) or (state.settings and state.settings.gamepad)
+    local st = state.settings or {}
+    local mode = st.control_mode or (st.gamepad and "GAMEPAD" or "MOUSE")
 
-    if state.phase == "PLAY" and not state.map_open and not state.help_open then
-        local binds = (state.settings and state.settings.binds) or ctrl.DEFAULT_BINDS
-        if binds.pitch_up == "up" and input.button_down("UP") then state.k_pu, state.k_pu_lvl = 0.04, 1.0 end
-        if binds.pitch_down == "down" and input.button_down("DOWN") then state.k_pd, state.k_pd_lvl = 0.04, 1.0 end
-        if binds.yaw_left == "left" and input.button_down("LEFT") then state.k_yl, state.k_yl_lvl = 0.04, 1.0 end
-        if binds.yaw_right == "right" and input.button_down("RIGHT") then state.k_yr, state.k_yr_lvl = 0.04, 1.0 end
-        if binds.fire == "space" and input.button_down("A") then state.k_fire = 0.04 end
+    if mode ~= "GAMEPAD" then
+        if state.phase == "PLAY" and not state.map_open and not state.help_open then
+            local binds = st.binds or ctrl.DEFAULT_BINDS
+            if binds.pitch_up == "up" and input.button_down("UP") then state.k_pu, state.k_pu_lvl = 0.04, 1.0 end
+            if binds.pitch_down == "down" and input.button_down("DOWN") then state.k_pd, state.k_pd_lvl = 0.04, 1.0 end
+            if binds.yaw_left == "left" and input.button_down("LEFT") then state.k_yl, state.k_yl_lvl = 0.04, 1.0 end
+            if binds.yaw_right == "right" and input.button_down("RIGHT") then state.k_yr, state.k_yr_lvl = 0.04, 1.0 end
+            if binds.fire == "space" and input.button_down("A") then state.k_fire = 0.04 end
+        end
+        return
     end
 
-    if not gp_on then return end
+    state.mouse_flight = false
     if input.button_pressed and input.button_pressed("START") then
         state.help_open = not state.help_open
         if state.help_open then state.menu_sub, state.menu_cursor = nil, 1 end
@@ -309,14 +325,29 @@ function M.poll_gamepad(state)
         end
         return
     end
-    if input.button_down("UP") then state.k_pu, state.k_pu_lvl = ctrl.KEY_HOLD, 1.0 end
-    if input.button_down("DOWN") then state.k_pd, state.k_pd_lvl = ctrl.KEY_HOLD, 1.0 end
+    if state.map_open or state.help_open then return end
+
+    local inv = st.invert_pitch == true
+    if input.button_down("UP") then
+        if inv then state.k_pd, state.k_pd_lvl = ctrl.KEY_HOLD, 1.0
+        else state.k_pu, state.k_pu_lvl = ctrl.KEY_HOLD, 1.0 end
+    end
+    if input.button_down("DOWN") then
+        if inv then state.k_pu, state.k_pu_lvl = ctrl.KEY_HOLD, 1.0
+        else state.k_pd, state.k_pd_lvl = ctrl.KEY_HOLD, 1.0 end
+    end
     if input.button_down("LEFT") then state.k_yl, state.k_yl_lvl = ctrl.KEY_HOLD, 1.0 end
     if input.button_down("RIGHT") then state.k_yr, state.k_yr_lvl = ctrl.KEY_HOLD, 1.0 end
     if input.button_down("L1") then state.k_rl, state.k_rl_lvl = ctrl.KEY_HOLD, 1.0 end
     if input.button_down("R1") then state.k_rr, state.k_rr_lvl = ctrl.KEY_HOLD, 1.0 end
-    if input.button_down("X") then state.k_tu, state.k_tu_lvl = ctrl.KEY_HOLD, 1.0 end
-    if input.button_down("Y") then state.k_td, state.k_td_lvl = ctrl.KEY_HOLD, 1.0 end
+    if input.button_down("X") then
+        state.k_tu, state.k_tu_lvl = ctrl.KEY_HOLD, 1.0
+        sim.adjust_throttle(state, 0.025)
+    end
+    if input.button_down("Y") then
+        state.k_td, state.k_td_lvl = ctrl.KEY_HOLD, 1.0
+        sim.adjust_throttle(state, -0.025)
+    end
     if input.button_down("A") then state.k_fire = ctrl.KEY_HOLD end
     if input.button_pressed and input.button_pressed("B") then sim.toggle_supercruise(state) end
     if input.button_pressed and input.button_pressed("SELECT") then sim.cycle_nav(state, 1) end
