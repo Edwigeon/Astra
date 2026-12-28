@@ -363,6 +363,25 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
                 local a8, b8, c8, d8 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.24)
                 if a8 and not c8 and a8 <= -c + 1e-4 and b8 >= c - 1e-4 then
                     emit_u_span(a8, b8, nil, nil, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
+                elseif not fine_bands and not c1 and a8 and not c8 and ((b1 >= c - 1e-4 and b8 >= c - 1e-4) or (a1 <= -c + 1e-4 and a8 <= -c + 1e-4)) then
+                    local a2, b2 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.20)
+                    local a3, b3 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.09)
+                    local a4, b4 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.02)
+                    local a5, b5 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.13)
+                    if b1 >= c - 1e-4 then
+                        emit_u_span(a1, a2 or b1, nil, nil, inv_c, sx_row, y, h_row, 2, min_x, max_x, fill_rect, fill_dither)
+                        if a2 then emit_u_span(a2, a3 or b2, nil, nil, inv_c, sx_row, y, h_row, 5, min_x, max_x, fill_rect, fill_dither) end
+                        if a3 then emit_u_span(a3, a4 or b3, nil, nil, inv_c, sx_row, y, h_row, 8, min_x, max_x, fill_rect, fill_dither) end
+                        if a4 then emit_u_span(a4, a5 or b4, nil, nil, inv_c, sx_row, y, h_row, 11, min_x, max_x, fill_rect, fill_dither) end
+                        if a5 then emit_u_span(a5, a8, nil, nil, inv_c, sx_row, y, h_row, 13, min_x, max_x, fill_rect, fill_dither) end
+                    else
+                        emit_u_span(b2 or a1, b1, nil, nil, inv_c, sx_row, y, h_row, 2, min_x, max_x, fill_rect, fill_dither)
+                        if b2 then emit_u_span(b3 or a2, b2, nil, nil, inv_c, sx_row, y, h_row, 5, min_x, max_x, fill_rect, fill_dither) end
+                        if b3 then emit_u_span(b4 or a3, b3, nil, nil, inv_c, sx_row, y, h_row, 8, min_x, max_x, fill_rect, fill_dither) end
+                        if b4 then emit_u_span(b5 or a4, b4, nil, nil, inv_c, sx_row, y, h_row, 11, min_x, max_x, fill_rect, fill_dither) end
+                        if b5 then emit_u_span(b8, b5, nil, nil, inv_c, sx_row, y, h_row, 13, min_x, max_x, fill_rect, fill_dither) end
+                    end
+                    emit_u_span(a8, b8, nil, nil, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
                 elseif fine_bands then
                     emit_u_span(a1, b1, c1, d1, inv_c, sx_row, y, h_row, 1, min_x, max_x, fill_rect, fill_dither)
                     local a2, b2, c2s, d2 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.24)
@@ -648,8 +667,10 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
             local drew_3d = false
             if pl_tex then
                 local lon_s, lat_s
-                if r_raw >= 45.0 then
-                    lon_s, lat_s = 26, 15
+                if r_raw >= 90.0 then
+                    lon_s, lat_s = 24, 14
+                elseif r_raw >= 45.0 then
+                    lon_s, lat_s = 20, 12
                 elseif r_raw >= 16.0 then
                     lon_s, lat_s = 16, 10
                 elseif r_raw >= 6.0 then

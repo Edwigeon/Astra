@@ -16,6 +16,8 @@ local M = {}
 
 local floor, min, max = math.floor, math.min, math.max
 
+local function sort_by_cz_desc(a, b) return a.cz > b.cz end
+
 function M.draw_frame(state, cx, cy, cw, ch)
     if cw < 32 or ch < 32 then return end
     local sys, vdp = _G.sys, _G.vdp
@@ -159,8 +161,8 @@ function M.draw_frame(state, cx, cy, cw, ch)
     for k = oc + 1, #objs do objs[k] = nil end
     for k = bc + 1, #beacons do beacons[k] = nil end
     for k = cc + 1, #circles do circles[k] = nil end
-    table.sort(objs, function(a, b) return a.cz > b.cz end)
-    table.sort(circles, function(a, b) return a.cz > b.cz end)
+    table.sort(objs, sort_by_cz_desc)
+    table.sort(circles, sort_by_cz_desc)
 
     local hw_p2 = (vdp.clear_zbuffer and vdp.set_ztest and vdp.draw_tri) and true or false
     if hw_p2 then
