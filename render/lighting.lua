@@ -121,11 +121,11 @@ function M.planet_face_shade(vx_l, vy_l, vz_l, nnx, nny, nnz, slx, sly, slz, has
         return base_band, 0
     end
     local dark_t = max(0.0, min(1.0, (0.45 - ndotl) / 0.80))
-    local sh_op = floor(max(0, min(14, dark_t * 14.0 + dither * 0.8)) + 0.5)
+    local sh_op = floor(max(0, min(15, dark_t * 15.0 + dither * 0.8)) + 0.5)
     return base_band, sh_op
 end
 
--- Analytical per-point spherical shadow opacity (0..14) with ring & moon eclipse shadows
+-- Analytical per-point spherical shadow opacity (0..15) with ring & moon eclipse shadows
 function M.analytical_sphere_shadow(nx_c, ny_c, nz_c, rad, slx, sly, slz, has_ring, rnx, rny, rnz, r_in2, r_out2, occ_list, bcx, bcy, bcz)
     local ndotl = nx_c * slx + ny_c * sly + nz_c * slz
     local vx_l, vy_l, vz_l = nx_c * rad, ny_c * rad, nz_c * rad
@@ -151,7 +151,8 @@ function M.analytical_sphere_shadow(nx_c, ny_c, nz_c, rad, slx, sly, slz, has_ri
     end
 
     if ndotl >= 0.42 then return 0 end
-    local dark_t = max(0.0, min(1.0, (0.42 - ndotl) / 0.78))
+    local dark_t = max(0.0, min(1.0, (0.42 - ndotl) / 0.72))
+    if dark_t >= 0.92 then return 15 end
     local q = floor(dark_t * 7.0 + 0.5)
     if q <= 0 then return 0 end
     return min(14, q * 2)

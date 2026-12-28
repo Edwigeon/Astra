@@ -143,7 +143,7 @@ function M.draw_title_scene(state, cx, cy, cw, ch)
     vdp.clear_rect(cx, cy, cw, ch, 2)
     local p1_x0, p1_y0 = max(0, floor(cx / 3)), max(0, floor(cy / 3))
     local p1_x1, p1_y1 = min(239, math.ceil((cx + cw) / 3) - 1), min(143, math.ceil((cy + ch) / 3) - 1)
-    vdp.fill_rect(p1_x0, p1_y0, max(1, p1_x1 - p1_x0 + 1), max(1, p1_y1 - p1_y0 + 1), pal.COL_BLACK, 1)
+    vdp.fill_rect(p1_x0, p1_y0, max(1, p1_x1 - p1_x0 + 1), max(1, p1_y1 - p1_y0 + 1), pal.COL_VOID, 1)
 
     local t = (state.time or 0)
     local stars = ensure_title_stars()

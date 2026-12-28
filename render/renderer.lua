@@ -30,7 +30,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
     local p1_x1, p1_y1 = min(239, math.ceil((cx + cw) / 3) - 1), min(143, math.ceil((cy + view_h) / 3) - 1)
     local p1_w, p1_h = max(1, p1_x1 - p1_x0 + 1), max(1, p1_y1 - p1_y0 + 1)
 
-    vdp.fill_rect(p1_x0, p1_y0, p1_w, p1_h, pal.COL_BLACK, 1)
+    vdp.fill_rect(p1_x0, p1_y0, p1_w, p1_h, pal.COL_VOID, 1)
 
     local cx_p1, cy_p1 = p1_x0 + p1_w * 0.5, p1_y0 + p1_h * 0.5
     local focal = p1_h * 1.15

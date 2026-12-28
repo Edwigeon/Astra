@@ -260,20 +260,33 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
                         end
                     end
                     if ndotl < 0.42 then
-                        local q = floor(max(0.0, min(1.0, (0.42 - ndotl) / 0.78)) * 7.0 + 0.5)
-                        if q > 0 then op = min(14, q * 2) end
+                        local dark_t = max(0.0, min(1.0, (0.42 - ndotl) / 0.72))
+                        if dark_t >= 0.92 then
+                            op = 15
+                        else
+                            local q = floor(dark_t * 7.0 + 0.5)
+                            if q > 0 then op = min(14, q * 2) end
+                        end
                     end
                 end
             end
             if op ~= run_op then
                 if run_op > 0 and x > run_x then
-                    fill_dither(run_x, y, x - run_x, h_row, pal.COL_BLACK, run_op, 2)
+                    if run_op >= 15 then
+                        vdp.fill_rect(run_x, y, x - run_x, h_row, pal.COL_VOID, 2)
+                    else
+                        fill_dither(run_x, y, x - run_x, h_row, pal.COL_VOID, run_op, 2)
+                    end
                 end
                 run_x, run_op = x, op
             end
         end
         if run_op > 0 and xr_box >= run_x then
-            fill_dither(run_x, y, xr_box - run_x + 1, h_row, pal.COL_BLACK, run_op, 2)
+            if run_op >= 15 then
+                vdp.fill_rect(run_x, y, xr_box - run_x + 1, h_row, pal.COL_VOID, 2)
+            else
+                fill_dither(run_x, y, xr_box - run_x + 1, h_row, pal.COL_VOID, run_op, 2)
+            end
         end
     end
 end
@@ -372,7 +385,7 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                         cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, z_map(z0 * 0.995),
                         cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, z_map(z1 * 0.995),
                         cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal, z_map(z2 * 0.995),
-                        pal.COL_BLACK, 0, 2, sh_op, false
+                        pal.COL_VOID, 0, 2, sh_op, false
                     )
                 end
             end

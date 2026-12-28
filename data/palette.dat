@@ -4,6 +4,7 @@
 local M = {}
 
 M.COL_BLACK     = 40
+M.COL_VOID      = 88
 M.COL_SLATE_0   = 0
 M.COL_SLATE_1   = 1
 M.COL_SLATE_2   = 2
