@@ -149,29 +149,38 @@ function M.draw_frame(state, cx, cy, cw, ch)
     table.sort(objs, function(a, b) return a.cz > b.cz end)
     table.sort(circles, function(a, b) return a.cz > b.cz end)
 
-    if vdp.clear_zbuffer and vdp.set_ztest then
-        vdp.clear_zbuffer(1)
-        vdp.set_ztest(true, 1)
+    local hw_p2 = (vdp.clear_zbuffer and vdp.set_ztest and vdp.draw_tri) and true or false
+    if hw_p2 then
+        vdp.clear_zbuffer(2)
+        vdp.set_ztest(true, 2)
     end
+
+    local r_focal = hw_p2 and (focal * 3.0) or focal
+    local r_cx    = hw_p2 and (cx_p1 * 3.0) or cx_p1
+    local r_cy    = hw_p2 and (cy_p1 * 3.0) or cy_p1
+    local r_x0    = hw_p2 and cx or p1_x0
+    local r_y0    = hw_p2 and cy or p1_y0
+    local r_x1    = hw_p2 and (cx + cw - 1) or p1_x1
+    local r_y1    = hw_p2 and (cy + view_h - 1) or p1_y1
 
     for i = 1, oc do
         local o = objs[i]
         if o.kind == "station" and o.cz > 350.0 then
-            raster3d.render_mesh(state, meshes.STATION_LOW, o.x, o.y, o.z, o.rx, o.ry, o.rz, o.col, o.edge, o.sc, false, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
+            raster3d.render_mesh(state, meshes.STATION_LOW, o.x, o.y, o.z, o.rx, o.ry, o.rz, o.col, o.edge, o.sc, false, r_focal, r_cx, r_cy, r_x0, r_y0, r_x1, r_y1)
         else
-            raster3d.render_mesh(state, o.m, o.x, o.y, o.z, o.rx, o.ry, o.rz, o.col, o.edge, o.sc, o.self_lit, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
+            raster3d.render_mesh(state, o.m, o.x, o.y, o.z, o.rx, o.ry, o.rz, o.col, o.edge, o.sc, o.self_lit, r_focal, r_cx, r_cy, r_x0, r_y0, r_x1, r_y1)
         end
     end
 
     for _, b in ipairs(state.bolts) do
-        raster3d.draw_3d_segment(state, b.x, b.y, b.z, b.x - b.vx * 0.04, b.y - b.vy * 0.04, b.z - b.vz * 0.04, b.col, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
+        raster3d.draw_3d_segment(state, b.x, b.y, b.z, b.x - b.vx * 0.04, b.y - b.vy * 0.04, b.z - b.vz * 0.04, b.col, r_focal, r_cx, r_cy, r_x0, r_y0, r_x1, r_y1)
     end
     for _, s in ipairs(state.shards) do
-        raster3d.draw_3d_segment(state, s.x, s.y, s.z, s.x + s.dx, s.y + s.dy, s.z + s.dz, s.col, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
+        raster3d.draw_3d_segment(state, s.x, s.y, s.z, s.x + s.dx, s.y + s.dy, s.z + s.dz, s.col, r_focal, r_cx, r_cy, r_x0, r_y0, r_x1, r_y1)
     end
 
     planets3d.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
-    if vdp.set_ztest then vdp.set_ztest(false, 1) end
+    if hw_p2 then vdp.set_ztest(false, 2) end
     draw2d.draw_far_beacons_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local sway_x, sway_y = cockpit.update_sway(state)
     hud.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_x, sway_y)
