@@ -100,27 +100,50 @@ function M.step_autodock(state, dt, manual_override)
 
     ad.timer = (ad.timer or 0) + dt
 
-    -- Planetary Surface Port Auto-Descent
+    -- Planetary Surface Port Auto-Descent -> Pad Align -> Vertical Touchdown
     if ad.port and ad.planet then
         local port = ad.port
+        local pnx, pny, pnz = port.nx, port.ny, port.nz
         local tgt_x, tgt_y, tgt_z
         local tgt_spd = 32.0
+        local min_spd = 10.0
+        local level_to_pad = false
+
         if ad.stage == "DESCENT" then
-            tgt_x = port.x + port.nx * 72.0
-            tgt_y = port.y + port.ny * 72.0
-            tgt_z = port.z + port.nz * 72.0
+            tgt_x = port.x + pnx * 85.0
+            tgt_y = port.y + pny * 85.0
+            tgt_z = port.z + pnz * 85.0
             local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
-            if math.sqrt(dx * dx + dy * dy + dz * dz) < 22.0 then
-                ad.stage = "ENTRY"
-                state.msg = "AUTODOCK: FINAL LANDING BURN"
+            if math.sqrt(dx * dx + dy * dy + dz * dz) < 20.0 then
+                ad.stage = "PAD ALIGN"
+                state.msg = "AUTODOCK: ALIGNING WITH PAD"
+                state.msg_t = 1.5
+                sfx.play_sfx(state, "ui_click")
+            end
+        elseif ad.stage == "PAD ALIGN" then
+            tgt_x = port.x + pnx * 24.0
+            tgt_y = port.y + pny * 24.0
+            tgt_z = port.z + pnz * 24.0
+            tgt_spd = 16.0
+            min_spd = 5.0
+            level_to_pad = true
+            local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+            local up_dot = (state.ux or 0) * pnx + (state.uy or 1) * pny + (state.uz or 0) * pnz
+            if math.sqrt(dx * dx + dy * dy + dz * dz) < 8.0 and up_dot > 0.94 then
+                ad.stage = "TOUCHDOWN"
+                state.msg = "AUTODOCK: PAD TOUCHDOWN"
                 state.msg_t = 1.5
                 sfx.play_sfx(state, "nav_lock")
             end
         else
-            tgt_x, tgt_y, tgt_z = port.x, port.y, port.z
-            tgt_spd = 18.0
-            local dx, dy, dz = port.x - state.px, port.y - state.py, port.z - state.pz
-            if (dx * dx + dy * dy + dz * dz) < (32.0 * 32.0) then
+            tgt_x = port.x + pnx * 8.0
+            tgt_y = port.y + pny * 8.0
+            tgt_z = port.z + pnz * 8.0
+            tgt_spd = 10.0
+            min_spd = 4.0
+            level_to_pad = true
+            local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+            if (dx * dx + dy * dy + dz * dz) < (4.5 * 4.5) then
                 M.complete_dock(state, port)
                 return true
             end
@@ -128,20 +151,45 @@ function M.step_autodock(state, dt, manual_override)
 
         local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
         local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-        local nx, ny, nz = math3d.v_norm(dx, dy, dz)
-        local blend = math.min(1.0, dt * 3.0)
-        state.fx, state.fy, state.fz = math3d.v_norm(
-            state.fx + (nx - state.fx) * blend,
-            state.fy + (ny - state.fy) * blend,
-            state.fz + (nz - state.fz) * blend
-        )
-        local up_x, up_y, up_z = 0, 1, 0
-        if math.abs(state.fy) > 0.95 then up_x, up_y, up_z = 0, 0, -1 end
-        state.rx, state.ry, state.rz = math3d.v_norm(math3d.v_cross(up_x, up_y, up_z, state.fx, state.fy, state.fz))
-        state.ux, state.uy, state.uz = math3d.v_cross(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz)
+        local dir_x, dir_y, dir_z = math3d.v_norm(dx, dy, dz)
 
-        local spd = math.min(tgt_spd, math.max(10.0, d * 0.70))
-        state.vx, state.vy, state.vz = nx * spd, ny * spd, nz * spd
+        local blend = math.min(1.0, dt * 3.2)
+        if level_to_pad then
+            -- Level ship belly parallel to pad: up -> port normal, forward -> tangent
+            local fdot = state.fx * pnx + state.fy * pny + state.fz * pnz
+            local tx, ty, tz = state.fx - fdot * pnx, state.fy - fdot * pny, state.fz - fdot * pnz
+            if (tx * tx + ty * ty + tz * tz) < 0.01 then
+                local ref_x, ref_y, ref_z = 0, 0, 1
+                if math.abs(pnz) > 0.9 then ref_x, ref_y, ref_z = 1, 0, 0 end
+                tx, ty, tz = math3d.v_cross(pnx, pny, pnz, ref_x, ref_y, ref_z)
+            end
+            tx, ty, tz = math3d.v_norm(tx, ty, tz)
+            state.fx, state.fy, state.fz = math3d.v_norm(
+                state.fx + (tx - state.fx) * blend,
+                state.fy + (ty - state.fy) * blend,
+                state.fz + (tz - state.fz) * blend
+            )
+            state.ux, state.uy, state.uz = math3d.v_norm(
+                (state.ux or 0) + (pnx - (state.ux or 0)) * blend,
+                (state.uy or 1) + (pny - (state.uy or 1)) * blend,
+                (state.uz or 0) + (pnz - (state.uz or 0)) * blend
+            )
+            state.rx, state.ry, state.rz = math3d.v_norm(math3d.v_cross(state.ux, state.uy, state.uz, state.fx, state.fy, state.fz))
+            state.ux, state.uy, state.uz = math3d.v_cross(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz)
+        else
+            state.fx, state.fy, state.fz = math3d.v_norm(
+                state.fx + (dir_x - state.fx) * blend,
+                state.fy + (dir_y - state.fy) * blend,
+                state.fz + (dir_z - state.fz) * blend
+            )
+            local up_x, up_y, up_z = 0, 1, 0
+            if math.abs(state.fy) > 0.95 then up_x, up_y, up_z = 0, 0, -1 end
+            state.rx, state.ry, state.rz = math3d.v_norm(math3d.v_cross(up_x, up_y, up_z, state.fx, state.fy, state.fz))
+            state.ux, state.uy, state.uz = math3d.v_cross(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz)
+        end
+
+        local spd = math.min(tgt_spd, math.max(min_spd, d * 0.65))
+        state.vx, state.vy, state.vz = dir_x * spd, dir_y * spd, dir_z * spd
         state.vel_x, state.vel_y, state.vel_z = state.vx, state.vy, state.vz
         state.cur_speed, state.speed = spd, spd
         state.throttle = spd / (state.max_speed or M.MAX_SUB_SPEED)
@@ -153,6 +201,7 @@ function M.step_autodock(state, dt, manual_override)
 
     local tgt_x, tgt_y, tgt_z
     local tgt_spd = 26.0
+    local min_spd = 8.0
     if ad.stage == "APPROACH" then
         tgt_x, tgt_y, tgt_z = st.x, st.y, st.z - 110.0
         local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
@@ -169,11 +218,22 @@ function M.step_autodock(state, dt, manual_override)
             state.msg_t = 1.5
             sfx.play_sfx(state, "nav_lock")
         end
-    else
-        tgt_x, tgt_y, tgt_z = st.x, st.y, st.z - 18.0
+    elseif ad.stage == "ENTRY" then
+        tgt_x, tgt_y, tgt_z = st.x, st.y, st.z - 8.0
         tgt_spd = 16.0
-        local dx, dy, dz = st.x - state.px, st.y - state.py, st.z - state.pz
-        if (dx * dx + dy * dy + dz * dz) < (26.0 * 26.0) then
+        local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+        if (dx * dx + dy * dy + dz * dz) < (10.0 * 10.0) then
+            ad.stage = "PAD"
+            state.msg = "AUTODOCK: LANDING PAD"
+            state.msg_t = 1.5
+            sfx.play_sfx(state, "ui_click")
+        end
+    else
+        tgt_x, tgt_y, tgt_z = st.x, st.y - 4.0, st.z + 4.0
+        tgt_spd = 8.0
+        min_spd = 4.0
+        local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+        if (dx * dx + dy * dy + dz * dz) < (3.5 * 3.5) then
             M.complete_dock(state, st)
             return true
         end
@@ -182,7 +242,7 @@ function M.step_autodock(state, dt, manual_override)
     local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local nx, ny, nz = math3d.v_norm(dx, dy, dz)
-    if ad.stage == "ALIGN" then nx, ny, nz = 0, 0, 1 end
+    if ad.stage == "ALIGN" or ad.stage == "PAD" then nx, ny, nz = 0, 0, 1 end
 
     local blend = math.min(1.0, dt * 3.2)
     state.fx, state.fy, state.fz = math3d.v_norm(
@@ -195,7 +255,7 @@ function M.step_autodock(state, dt, manual_override)
     state.rx, state.ry, state.rz = math3d.v_norm(math3d.v_cross(up_x, up_y, up_z, state.fx, state.fy, state.fz))
     state.ux, state.uy, state.uz = math3d.v_cross(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz)
 
-    local spd = (ad.stage == "ALIGN") and 6.0 or math.min(tgt_spd, math.max(8.0, d * 0.65))
+    local spd = (ad.stage == "ALIGN") and 6.0 or math.min(tgt_spd, math.max(min_spd, d * 0.60))
     local dir_x, dir_y, dir_z = math3d.v_norm(dx, dy, dz)
     state.vx, state.vy, state.vz = dir_x * spd, dir_y * spd, dir_z * spd
     state.vel_x, state.vel_y, state.vel_z = state.vx, state.vy, state.vz

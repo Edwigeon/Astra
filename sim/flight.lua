@@ -94,9 +94,15 @@ function M.step_sim(state, dt)
         local tx, ty, tz = math3d.world_to_cam(state, nav_tgt.x, nav_tgt.y, nav_tgt.z)
         local td = math.sqrt(tx * tx + ty * ty + tz * tz)
         if td > 1.0 then
-            local gain = state.supercruise and 2.2 or 1.6
-            dyaw = math.max(-0.85, math.min(0.85, (tx / td) * gain))
-            dpitch = math.max(-0.85, math.min(0.85, (ty / td) * gain))
+            if tz < 0.1 then
+                -- Target is behind or perpendicular: full yaw turn toward target side
+                dyaw = (tx >= 0) and 1.0 or -1.0
+                dpitch = math.max(-0.6, math.min(0.6, (ty / td) * 0.8))
+            else
+                local gain = state.supercruise and 2.4 or 1.8
+                dyaw = math.max(-0.95, math.min(0.95, (tx / td) * gain))
+                dpitch = math.max(-0.95, math.min(0.95, (ty / td) * gain))
+            end
         end
     end
     if state.k_fire > 0 then
@@ -165,6 +171,10 @@ function M.step_sim(state, dt)
             local nd = math.sqrt(dx * dx + dy * dy + dz * dz)
             local clear_d = math.max(0, nd - (nav_tgt.radius or 35.0))
             if state.cruise_assist then
+                if dthrot == 0 and state.sc_throttle < 0.75 then
+                    state.sc_throttle = 0.75
+                    target_sc = grav_cap * state.sc_throttle
+                end
                 if clear_d < 160.0 then
                     M.toggle_supercruise(state)
                     state.msg = "CRUISE ASSIST: TARGET DROP"
@@ -202,20 +212,24 @@ function M.step_sim(state, dt)
     else
         state.throttle = math.max(-0.35, math.min(1.0, (state.throttle or 0.0) + dthrot * 0.70 * dt))
         local eff_throttle = state.throttle
-        -- Sublight Cruise Assist: moderate approach speed toward locked nav target
+        -- Sublight Cruise Assist: actively manage throttle from 100% cruise to 0% standoff
         if state.cruise_assist and nav_tgt and dthrot == 0 then
             local dx, dy, dz = nav_tgt.x - state.px, nav_tgt.y - state.py, nav_tgt.z - state.pz
             local nd = math.sqrt(dx * dx + dy * dy + dz * dz)
             local clear_d = math.max(0, nd - (nav_tgt.radius or 20.0))
-            if clear_d < 90.0 then
-                eff_throttle = math.min(eff_throttle, 0.22)
+            local standoff = (nav_tgt.kind == "planet" or nav_tgt.kind == "star" or nav_tgt.kind == "moon") and 120.0 or 80.0
+            if clear_d <= standoff then
+                eff_throttle = 0.0
+                state.throttle = 0.0
                 state.cruise_braking = true
-            elseif clear_d < 360.0 then
-                local cap_t = 0.22 + ((clear_d - 90.0) / 270.0) * 0.78
-                if cap_t < eff_throttle then
-                    eff_throttle = cap_t
-                    state.cruise_braking = true
-                end
+            elseif clear_d < standoff + 260.0 then
+                local cap_t = math.max(0.18, math.min(1.0, (clear_d - standoff) / 260.0))
+                eff_throttle = cap_t
+                state.throttle = cap_t
+                if cap_t < 0.95 then state.cruise_braking = true end
+            else
+                eff_throttle = 1.0
+                state.throttle = 1.0
             end
         end
 
@@ -252,6 +266,62 @@ function M.step_sim(state, dt)
         state.vx, state.vy, state.vz = vx, vy, vz
         cur_spd = math.sqrt(vx * vx + vy * vy + vz * vz)
         state.cur_speed, state.speed = cur_spd, cur_spd
+    end
+
+    if state.orbit_assist and state.orbit_assist.body and not state.supercruise then
+        local oa = state.orbit_assist
+        local body = oa.body
+        local rx, ry, rz = state.px - body.x, state.py - body.y, state.pz - body.z
+        local dist = math.sqrt(rx * rx + ry * ry + rz * rz)
+        if dist < 1.0 then rx, ry, rz, dist = 0, 0, 1, 1 end
+        local nrx, nry, nrz = rx / dist, ry / dist, rz / dist
+
+        local nx, ny, nz = 0, 1, 0
+        if body.ring_nx then
+            nx, ny, nz = math3d.v_norm(body.ring_nx, body.ring_ny or 1, body.ring_nz or 0)
+        end
+        local tx, ty, tz = math3d.v_cross(nx, ny, nz, nrx, nry, nrz)
+        if (tx * tx + ty * ty + tz * tz) < 0.0025 then
+            tx, ty, tz = math3d.v_cross(1, 0, 0, nrx, nry, nrz)
+        end
+        tx, ty, tz = math3d.v_norm(tx, ty, tz)
+
+        if dthrot ~= 0 then
+            local min_r = (body.radius or 60.0) + 45.0
+            local max_r = (body.radius or 60.0) + 600.0
+            oa.radius = math.max(min_r, math.min(max_r, oa.radius + dthrot * 90.0 * dt))
+        end
+
+        local rad_err = oa.radius - dist
+        local plane_err = -(nrx * nx + nry * ny + nrz * nz) * dist * 0.45
+        local orb_spd = math.min(ship_max_sub * 0.72, math.max(22.0, math.sqrt(oa.radius) * 2.8))
+        local tvx = tx * orb_spd + nrx * (rad_err * 0.85) + nx * plane_err
+        local tvy = ty * orb_spd + nry * (rad_err * 0.85) + ny * plane_err
+        local tvz = tz * orb_spd + nrz * (rad_err * 0.85) + nz * plane_err
+
+        local vblend = math.min(1.0, dt * 3.0)
+        state.vx = state.vx + (tvx - state.vx) * vblend
+        state.vy = state.vy + (tvy - state.vy) * vblend
+        state.vz = state.vz + (tvz - state.vz) * vblend
+        cur_spd = math.sqrt(state.vx * state.vx + state.vy * state.vy + state.vz * state.vz)
+        state.cur_speed, state.speed = cur_spd, cur_spd
+        state.throttle = math.min(1.0, cur_spd / math.max(1.0, ship_max_sub))
+
+        if dyaw == 0 and dpitch == 0 and mouse_idle then
+            local ob = math.min(1.0, dt * 2.6)
+            state.fx, state.fy, state.fz = math3d.v_norm(
+                state.fx + (tx - state.fx) * ob,
+                state.fy + (ty - state.fy) * ob,
+                state.fz + (tz - state.fz) * ob
+            )
+            state.ux, state.uy, state.uz = math3d.v_norm(
+                state.ux + (nx - state.ux) * ob,
+                state.uy + (ny - state.uy) * ob,
+                state.uz + (nz - state.uz) * ob
+            )
+            state.rx, state.ry, state.rz = math3d.v_norm(math3d.v_cross(state.ux, state.uy, state.uz, state.fx, state.fy, state.fz))
+            state.ux, state.uy, state.uz = math3d.v_cross(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz)
+        end
     end
 
     state.vel_x, state.vel_y, state.vel_z = state.vx, state.vy, state.vz

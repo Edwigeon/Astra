@@ -156,7 +156,9 @@ function M.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_
         draw_text("NAV:" .. nav_tgt.name:sub(1, 14):upper(), nx0 + 6, ny0 + 4, 1, pal.COL_CYAN, 2)
         draw_text(string.format("DST:%-6s ETA:%2ds", draw2d.fmt_dist(nd), eta_s), nx0 + 6, ny0 + 15, 1, pal.COL_SILVER, 2)
         local line3, line3_col
-        if state.supercruise and state.sc_overshoot and not state.cruise_assist then
+        if state.orbit_assist and state.orbit_assist.body then
+            line3, line3_col = "ORBITING [K]", pal.COL_CYAN
+        elseif state.supercruise and state.sc_overshoot and not state.cruise_assist then
             line3, line3_col = "SLOW! OVERSHOOT", pal.COL_CRIMSON_3
         elseif state.cruise_assist and state.cruise_braking then
             line3, line3_col = "CRUISE: BRAKING", pal.COL_GOLD

@@ -144,7 +144,41 @@ function M.handle_key(state, win, key, is_special, on_quit)
         state.msg, state.msg_t = state.orbital_lines and "ORBITAL LINES: ON" or "ORBITAL LINES: OFF", 1.2
     elseif bind_match(binds, "cruise_assist", nk) and state.phase == "PLAY" then
         state.cruise_assist = not state.cruise_assist
+        if state.cruise_assist then state.orbit_assist = nil end
         state.msg, state.msg_t = state.cruise_assist and "CRUISE ASSIST: ON" or "CRUISE ASSIST: OFF", 1.2
+    elseif bind_match(binds, "orbit_assist", nk) and state.phase == "PLAY" then
+        if state.orbit_assist then
+            state.orbit_assist = nil
+            state.msg, state.msg_t = "ORBIT ASSIST: OFF", 1.2
+        else
+            local body = state.near_planet
+            if not body then
+                local nav = state.nav_list and state.nav_list[state.nav_idx]
+                if nav and (nav.kind == "planet" or nav.kind == "moon" or nav.kind == "star") then
+                    body = nav
+                end
+            end
+            if body then
+                local dx, dy, dz = state.px - body.x, state.py - body.y, state.pz - body.z
+                local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                local min_r = (body.radius or 60.0) + 45.0
+                local max_r = (body.radius or 60.0) + 600.0
+                if dist <= max_r * 2.5 then
+                    local r_orb = math.max(min_r, math.min(max_r, dist))
+                    state.orbit_assist = { body = body, radius = r_orb }
+                    state.cruise_assist = false
+                    state.autodock = nil
+                    if state.supercruise then flight.toggle_supercruise(state) end
+                    state.msg = "ORBITING " .. string.upper(body.name or "BODY")
+                    state.msg_t = 1.6
+                    sfx.play_sfx(state, "nav_lock")
+                else
+                    state.msg, state.msg_t = "TOO FAR TO ENTER ORBIT", 1.4
+                end
+            else
+                state.msg, state.msg_t = "NO PLANET/MOON FOR ORBIT", 1.4
+            end
+        end
     elseif bind_match(binds, "galaxy_map", nk) and state.phase == "PLAY" then
         state.map_open = not state.map_open
     elseif bind_match(binds, "hyperspace", nk) and state.phase == "PLAY" then
