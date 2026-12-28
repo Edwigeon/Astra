@@ -17,6 +17,19 @@ function M.get_3d_status()
     return LAST_3D_STATUS
 end
 
+function M.free_textures()
+    local vdp = _G.vdp
+    if vdp and vdp.free_texture then
+        for _, tid in pairs(VRAM_TEX) do
+            if type(tid) == "number" then
+                pcall(vdp.free_texture, tid)
+            end
+        end
+    end
+    VRAM_TEX = {}
+    LAST_3D_STATUS = "UNLOADED"
+end
+
 local function get_vram_tex(key, png_name)
     local cached = VRAM_TEX[key]
     if cached ~= nil then return cached or nil end

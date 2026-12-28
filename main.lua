@@ -59,12 +59,52 @@ local function load_mod(name)
 end
 _G._astra_load_mod = load_mod
 
-local pal      = load_mod("data/palette.dat")
-local sim      = load_mod("sim/init")
-local renderer = load_mod("render/renderer")
-local state_m  = load_mod("core/state")
-local input_m  = load_mod("ui/input")
-local menu_m   = load_mod("ui/menu")
+local pal     = load_mod("data/palette.dat")
+local state_m = load_mod("core/state")
+local menu_m  = load_mod("ui/menu")
+
+local sim, renderer, input_m = nil, nil, nil
+
+local function ensure_game_loaded()
+    if not sim then sim = load_mod("sim/init") end
+    if not renderer then renderer = load_mod("render/renderer") end
+    if not input_m then input_m = load_mod("ui/input") end
+end
+
+_G._astra_start_game = function(st, mode)
+    ensure_game_loaded()
+    if mode == "continue" then
+        sim.continue_game(st)
+    else
+        sim.reset_game(st)
+    end
+end
+
+_G._astra_unload_world = function(st)
+    st.star = nil
+    st.planets = {}
+    st.stations = {}
+    st.asteroids = {}
+    st.belt_rocks = {}
+    st.enemies = {}
+    st.bolts = {}
+    st.shards = {}
+    st.nav_list = {}
+    st.dist_circles = {}
+    st.obj_sort = {}
+    st.far_beacons = {}
+    st.stars = {}
+    st.sky_stars = {}
+    st.near_planet = nil
+    st.near_station = nil
+    st.docked_station = nil
+    st.autodock = nil
+    st.orbit_assist = nil
+    st.cruise_assist = false
+    if MOD_CACHE["render/planets3d"] and MOD_CACHE["render/planets3d"].free_textures then
+        MOD_CACHE["render/planets3d"].free_textures()
+    end
+end
 
 local elite_app = {}
 local vdp   = _G.vdp
@@ -82,6 +122,22 @@ if not vdp or not vdp.set_plane1_pixel then
 end
 
 local state = state_m.new()
+
+local function poll_title_gamepad(st)
+    if not input or not input.button_pressed then return end
+    local cfg = st.settings or {}
+    local mode = cfg.control_mode or (cfg.gamepad and "GAMEPAD" or "MOUSE")
+    if mode ~= "GAMEPAD" then return end
+    if input.button_pressed("UP") then
+        menu_m.handle_key(st, "up", true, nil)
+    elseif input.button_pressed("DOWN") then
+        menu_m.handle_key(st, "down", true, nil)
+    elseif input.button_pressed("A") then
+        menu_m.handle_key(st, "enter", true, nil)
+    elseif input.button_pressed("B") then
+        menu_m.handle_key(st, "escape", true, nil)
+    end
+end
 
 -- =============================================================================
 -- Desktop Window & Standalone Entry
@@ -102,8 +158,16 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
         if win and win.close then pcall(win.close, win) end
     end
 
+    local function draw_scene(cx, cy, cw, ch)
+        if state.phase == "TITLE" or not renderer then
+            menu_m.draw_title_scene(state, cx, cy, cw, ch)
+        else
+            renderer.draw_frame(state, cx, cy, cw, ch)
+        end
+    end
+
     local function on_draw(_w, cx, cy, cw, ch)
-        renderer.draw_frame(state, cx, cy, cw, ch)
+        draw_scene(cx, cy, cw, ch)
     end
     win.on_draw = on_draw
 
@@ -135,38 +199,58 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
             state._was_game_mode = true
         end
         local cx, cy, cw, ch = w:client_rect()
-        input_m.poll_gamepad(state)
-        input_m.update_mouse_flight(state, cx, cy, cw, ch)
-        sim.step_sim(state, 1.0 / 60.0)
+        if state.phase == "TITLE" or not sim then
+            state.time = (state.time or 0) + (1.0 / 60.0)
+            poll_title_gamepad(state)
+        else
+            input_m.poll_gamepad(state)
+            input_m.update_mouse_flight(state, cx, cy, cw, ch)
+            sim.step_sim(state, 1.0 / 60.0)
+        end
         if vdp.set_clip then vdp.set_clip(cx, cy, cw, ch, 2) end
-        renderer.draw_frame(state, cx, cy, cw, ch)
+        draw_scene(cx, cy, cw, ch)
         if vdp.clear_clip then vdp.clear_clip(2) end
     end
 
     win.on_scroll = function(_w, _wx, wy)
         if wy and wy ~= 0 then
-            if not menu_m.handle_scroll(state, wy) then
+            if not menu_m.handle_scroll(state, wy) and sim and state.phase ~= "TITLE" then
                 sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07)
             end
         end
     end
 
     win.on_right_click = function(_w, _lx, _ly)
+        if state.phase == "TITLE" then return end
         if state.help_open then
             state.help_open = false
             state.menu_sub = nil
-        elseif state.phase == "PLAY" and not state.map_open then
+        elseif state.phase == "PLAY" and not state.map_open and sim then
             sim.lock_reticle_target(state)
         end
     end
 
     win.on_click = function(w, lx, ly)
         local _, _, cw, ch = w:client_rect()
-        input_m.handle_click(state, cw, ch, lx, ly, on_quit)
+        if state.phase == "TITLE" or not input_m then
+            menu_m.handle_click(state, cw, ch, lx, ly, on_quit)
+        else
+            input_m.handle_click(state, cw, ch, lx, ly, on_quit)
+        end
     end
 
     win.on_key = function(_w, key, is_special)
-        input_m.handle_key(state, elite_app.win, key, is_special, on_quit)
+        if state.phase == "TITLE" or not input_m then
+            local nk = type(key) == "string" and key:lower() or ""
+            if is_special and nk == "f11" and ui and ui.set_game_mode and win then
+                state.user_windowed = not state.user_windowed
+                ui.set_game_mode(not state.user_windowed, win)
+                return
+            end
+            menu_m.handle_key(state, key, is_special, on_quit)
+        else
+            input_m.handle_key(state, elite_app.win, key, is_special, on_quit)
+        end
     end
 
     win.on_close = function()
@@ -187,17 +271,23 @@ local function run_standalone()
     local running = true
     _G.sc32_render = function()
         if not running then return end
-        if input and input.button_pressed and input.button_pressed("B") and state.phase ~= "PLAY" then
+        if input and input.button_pressed and input.button_pressed("B") and state.phase ~= "PLAY" and not state.menu_sub then
             running = false; return
         end
-        input_m.poll_gamepad(state)
-        if input and input.pointer_wheel then
-            local _, wy = input.pointer_wheel()
-            if wy and wy ~= 0 then sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07) end
+        if state.phase == "TITLE" or not sim then
+            state.time = (state.time or 0) + (1.0 / 60.0)
+            poll_title_gamepad(state)
+            menu_m.draw_title_scene(state, 0, 0, 720, 432)
+        else
+            input_m.poll_gamepad(state)
+            if input and input.pointer_wheel then
+                local _, wy = input.pointer_wheel()
+                if wy and wy ~= 0 then sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07) end
+            end
+            input_m.update_mouse_flight(state, 0, 0, 720, 432)
+            sim.step_sim(state, 1.0 / 60.0)
+            renderer.draw_frame(state, 0, 0, 720, 432)
         end
-        input_m.update_mouse_flight(state, 0, 0, 720, 432)
-        sim.step_sim(state, 1.0 / 60.0)
-        renderer.draw_frame(state, 0, 0, 720, 432)
     end
 
     while running do

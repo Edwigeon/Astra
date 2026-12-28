@@ -6,7 +6,6 @@ local pal      = load_mod("data/palette.dat")
 local ctrl     = load_mod("data/controls.dat")
 local save     = load_mod("core/save")
 local sfx      = load_mod("assets/audio")
-local sim      = load_mod("sim/init")
 
 local M = {}
 
@@ -113,6 +112,44 @@ local function get_box(cx, cy, cw, ch, is_title)
     local mw = min(cw - 24, 410)
     local mh = min(h_avail - 16, is_title and 260 or 236)
     return cx + floor((cw - mw) * 0.5), cy + floor((h_avail - mh) * 0.5), mw, mh
+end
+
+local TITLE_STARS = nil
+local function ensure_title_stars()
+    if TITLE_STARS then return TITLE_STARS end
+    TITLE_STARS = {}
+    local cols = { pal.COL_SLATE_3, pal.COL_SILVER, pal.COL_CYAN, pal.COL_GOLD }
+    local s = 1337
+    for i = 1, 48 do
+        s = (s * 1103515245 + 12345) % 2147483648
+        local x = s % 240
+        s = (s * 1103515245 + 12345) % 2147483648
+        local y = s % 144
+        TITLE_STARS[i] = { x = x, y = y, spd = 1.5 + (i % 4) * 1.2, col = cols[(i % #cols) + 1] }
+    end
+    return TITLE_STARS
+end
+
+function M.draw_title_scene(state, cx, cy, cw, ch)
+    if cw < 32 or ch < 32 then return end
+    local vdp = _G.vdp
+    vdp.clear_rect(cx, cy, cw, ch, 2)
+    local p1_x0, p1_y0 = max(0, floor(cx / 3)), max(0, floor(cy / 3))
+    local p1_x1, p1_y1 = min(239, math.ceil((cx + cw) / 3) - 1), min(143, math.ceil((cy + ch) / 3) - 1)
+    local p1_w, p1_h = max(1, p1_x1 - p1_x0 + 1), max(1, p1_y1 - p1_y0 + 1)
+    vdp.fill_rect(p1_x0, p1_y0, p1_w, p1_h, pal.COL_BLACK, 1)
+
+    local t = (state.time or 0)
+    local stars = ensure_title_stars()
+    local set_px = vdp.set_plane1_pixel
+    for i = 1, #stars do
+        local st = stars[i]
+        local sx = p1_x0 + floor((st.x - t * st.spd) % p1_w)
+        local sy = p1_y0 + (st.y % p1_h)
+        set_px(sx, sy, st.col)
+    end
+
+    M.draw(state, cx, cy, cw, ch)
 end
 
 function M.draw(state, cx, cy, cw, ch)
@@ -236,9 +273,19 @@ end
 
 local function activate_item(state, id, on_quit)
     if id == "continue" then
-        sim.continue_game(state); state.menu_sub, state.menu_cursor = nil, 1
+        if _G._astra_start_game then
+            _G._astra_start_game(state, "continue")
+        else
+            load_mod("sim/init").continue_game(state)
+        end
+        state.menu_sub, state.menu_cursor = nil, 1
     elseif id == "new" then
-        sim.reset_game(state); state.has_save = save.exists(); state.menu_sub, state.menu_cursor = nil, 1
+        if _G._astra_start_game then
+            _G._astra_start_game(state, "new")
+        else
+            load_mod("sim/init").reset_game(state)
+        end
+        state.has_save = save.exists(); state.menu_sub, state.menu_cursor = nil, 1
     elseif id == "resume" then
         state.help_open, state.menu_sub = false, nil
     elseif id == "settings" then
@@ -251,6 +298,7 @@ local function activate_item(state, id, on_quit)
         end
     elseif id == "main" then
         save.save_game(state); state.has_save = save.exists()
+        if _G._astra_unload_world then _G._astra_unload_world(state) end
         state.help_open, state.map_open, state.menu_sub, state.menu_cursor, state.phase = false, false, nil, 1, "TITLE"
     elseif id == "quit" and on_quit then on_quit() end
     sfx.play_sfx(state, "ui_click")

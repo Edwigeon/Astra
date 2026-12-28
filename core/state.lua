@@ -2,9 +2,7 @@
 -- Astra Initial State Factory & Starfield Setup
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
 local ctrl     = load_mod("data/controls.dat")
-local gdefs    = load_mod("data/galaxy_defs.dat")
 local save     = load_mod("core/save")
 
 local M = {}
@@ -115,29 +113,6 @@ function M.new()
             vdp_avg = 0, scp_avg = 0,
         },
     }
-
-    for i = 1, 40 do
-        state.stars[i] = {
-            x = (math.random() - 0.5) * 48,
-            y = (math.random() - 0.5) * 48,
-            z = (math.random() - 0.5) * 48,
-            col = pal.COL_SILVER,
-        }
-    end
-
-    local cols = gdefs.STAR_COLORS
-    for i = 1, 76 do
-        local th = math.random() * 6.283185
-        local ph = math.acos(2.0 * math.random() - 1.0)
-        local sp = math.sin(ph)
-        state.sky_stars[i] = {
-            dx = sp * math.cos(th),
-            dy = math.cos(ph),
-            dz = sp * math.sin(th),
-            col = cols[(i % #cols) + 1],
-            bright = (i % 3 == 0),
-        }
-    end
 
     return state
 end
