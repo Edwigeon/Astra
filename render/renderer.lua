@@ -218,14 +218,15 @@ function M.draw_frame(state, cx, cy, cw, ch)
     if state.show_perf then
         local pct = floor((p.cyc_avg * 100) / 600000)
         local v_pct = floor((p.vdp_avg * 100) / 400000)
-        local v_lbl = (v_start and "" or "~") .. string.format("%dK/400K(%d%%)", floor(p.vdp_avg / 1000), v_pct)
-        local s_lbl = (sys and sys.scp_cycles_remaining) and string.format("%dK/250K", floor(p.scp_avg / 1000)) or "0K/250K"
-        vdp.fill_rect(cx + 10, cy + 10, 168, 46, pal.COL_BLACK, 2)
-        vdp.draw_rect(cx + 10, cy + 10, 168, 46, pal.COL_SLATE_3, 2)
-        vdp.draw_text(string.format("FPS:%2d  MEM:%dK", p.fps, p.mem_kb), cx + 14, cy + 13, 1, pal.COL_CYAN, 2)
-        vdp.draw_text(string.format("CPU:%3dK/600K(%2d%%)", floor(p.cyc_avg / 1000), pct), cx + 14, cy + 23, 1, pal.COL_VERDANT_3, 2)
-        vdp.draw_text("VDP:" .. v_lbl .. " SCP:" .. s_lbl, cx + 14, cy + 33, 1, pal.COL_SILVER, 2)
-        vdp.draw_text("3D:" .. tostring(planets3d.get_3d_status()), cx + 14, cy + 43, 1, pal.COL_GOLD, 2)
+        local v_lbl = (v_start and "" or "~") .. string.format("%3dK/400K (%2d%%)", floor(p.vdp_avg / 1000), v_pct)
+        local s_lbl = (sys and sys.scp_cycles_remaining) and string.format("%dK/250K", floor(p.scp_avg / 1000)) or "0K"
+        local st_3d = tostring(planets3d.get_3d_status()):sub(1, 7)
+        vdp.fill_rect(cx + 8, cy + 8, 184, 50, pal.COL_BLACK, 2)
+        vdp.draw_rect(cx + 8, cy + 8, 184, 50, pal.COL_SLATE_3, 2)
+        vdp.draw_text(string.format("FPS:%2d  MEM:%dK", p.fps, p.mem_kb), cx + 13, cy + 12, 1, pal.COL_CYAN, 2)
+        vdp.draw_text(string.format("CPU:%3dK/600K (%2d%%)", floor(p.cyc_avg / 1000), pct), cx + 13, cy + 22, 1, pal.COL_VERDANT_3, 2)
+        vdp.draw_text("VDP:" .. v_lbl, cx + 13, cy + 32, 1, pal.COL_SILVER, 2)
+        vdp.draw_text("SCP:" .. s_lbl .. "  3D:" .. st_3d, cx + 13, cy + 42, 1, pal.COL_GOLD, 2)
     end
 end
 

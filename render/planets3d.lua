@@ -77,6 +77,13 @@ end
 
 local Z_SCALE = 0.01
 local SP_X, SP_Y, SP_Z, SP_U, SP_V = {}, {}, {}, {}, {}
+local SCR_X0, SCR_Y0, SCR_X1, SCR_Y1 = 0, 0, 239, 143
+
+local function tri_on_screen(x0, y0, x1, y1, x2, y2)
+    if (x0 < SCR_X0 and x1 < SCR_X0 and x2 < SCR_X0) or (x0 > SCR_X1 and x1 > SCR_X1 and x2 > SCR_X1) then return false end
+    if (y0 < SCR_Y0 and y1 < SCR_Y0 and y2 < SCR_Y0) or (y0 > SCR_Y1 and y1 > SCR_Y1 and y2 > SCR_Y1) then return false end
+    return true
+end
 
 local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, tex_id, band, focal, cx_p1, cy_p1, draw_tri_tex)
     local nz = 1.0
@@ -84,10 +91,14 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
     local inside = (i0 and 1 or 0) + (i1 and 1 or 0) + (i2 and 1 or 0)
     if inside == 0 then return end
     if inside == 3 then
+        local sx0, sy0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal
+        local sx1, sy1 = cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal
+        local sx2, sy2 = cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal
+        if not tri_on_screen(sx0, sy0, sx1, sy1, sx2, sy2) then return end
         draw_tri_tex(
-            cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, max(0.011, z0 * Z_SCALE), u0, v0,
-            cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, max(0.011, z1 * Z_SCALE), u1, v1,
-            cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal, max(0.011, z2 * Z_SCALE), u2, v2,
+            sx0, sy0, max(0.011, z0 * Z_SCALE), u0, v0,
+            sx1, sy1, max(0.011, z1 * Z_SCALE), u1, v1,
+            sx2, sy2, max(0.011, z2 * Z_SCALE), u2, v2,
             tex_id, band, 1, 15, false, false
         )
         return
@@ -102,11 +113,15 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local ax, ay, au, av = x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1, u0 + (u1 - u0) * t1, v0 + (v1 - v0) * t1
         local t2 = (nz - z0) / (z2 - z0)
         local bx, by, bu, bv = x0 + (x2 - x0) * t2, y0 + (y2 - y0) * t2, u0 + (u2 - u0) * t2, v0 + (v2 - v0) * t2
+        local sx0, sy0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal
+        local sax, say = cx_p1 + ax * focal, cy_p1 + ay * focal
+        local sbx, sby = cx_p1 + bx * focal, cy_p1 + by * focal
+        if not tri_on_screen(sx0, sy0, sax, say, sbx, sby) then return end
         local zb_nz = max(0.011, nz * Z_SCALE)
         draw_tri_tex(
-            cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, max(0.011, z0 * Z_SCALE), u0, v0,
-            cx_p1 + ax * focal,        cy_p1 + ay * focal,        zb_nz,                      au, av,
-            cx_p1 + bx * focal,        cy_p1 + by * focal,        zb_nz,                      bu, bv,
+            sx0, sy0, max(0.011, z0 * Z_SCALE), u0, v0,
+            sax, say, zb_nz,                      au, av,
+            sbx, sby, zb_nz,                      bu, bv,
             tex_id, band, 1, 15, false, false
         )
     else
@@ -124,8 +139,12 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local sax, say = cx_p1 + ax * focal, cy_p1 + ay * focal
         local sbx, sby = cx_p1 + bx * focal, cy_p1 + by * focal
         local zb_nz = max(0.011, nz * Z_SCALE)
-        draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 1, 15, false, false)
-        draw_tri_tex(sx0, sy0, zb0, u0, v0, sbx, sby, zb_nz, bu, bv, sax, say, zb_nz, au, av, tex_id, band, 1, 15, false, false)
+        if tri_on_screen(sx0, sy0, sx1, sy1, sbx, sby) then
+            draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 1, 15, false, false)
+        end
+        if tri_on_screen(sx0, sy0, sbx, sby, sax, say) then
+            draw_tri_tex(sx0, sy0, zb0, u0, v0, sbx, sby, zb_nz, bu, bv, sax, say, zb_nz, au, av, tex_id, band, 1, 15, false, false)
+        end
     end
 end
 
@@ -255,6 +274,8 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local fill, draw_rect = vdp.fill_rect, vdp.draw_rect
     local min_x, min_y = cx + 2, cy + 2
     local max_x, max_y = cx + cw - 3, cy + view_h - 3
+    SCR_X0, SCR_Y0 = max(0, floor(cx / 3)), max(0, floor(cy / 3))
+    SCR_X1, SCR_Y1 = min(239, math.ceil((cx + cw) / 3) - 1), min(143, math.ceil((cy + view_h) / 3) - 1)
     local hw_3d = (vdp.draw_tri_tex and vdp.clear_zbuffer and vdp.load_texture) and true or false
 
     for i = 1, #list do
@@ -269,8 +290,9 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
         local r_p1 = (b.rad / max(1.0, app_d)) * focal
         local r_raw = r_p1 * 3.0
         local ir = max(2, min(1200, floor(r_raw + 0.5)))
+        local cull_r = b.has_ring and (ir * 2.2) or ir
 
-        if sx + ir * 2 >= min_x and sx - ir * 2 <= max_x and sy + ir >= min_y and sy - ir <= max_y then
+        if sx + cull_r >= min_x and sx - cull_r <= max_x and sy + cull_r >= min_y and sy - cull_r <= max_y then
             local base_col = b.col or pal.COL_AZURE_1
             local cyc_rem = (sys and sys.cycles_remaining) and sys.cycles_remaining() or 600000
 
@@ -290,7 +312,20 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                 ax_w, ay_w, az_w = math3d.v_norm(tilt, 0.98, tilt * 0.5)
             end
 
-            local pl_tex = (hw_3d and r_p1 >= 1.2 and cyc_rem > 85000) and get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".simg") or nil
+            local pl_tex
+            if hw_3d and r_p1 >= 1.2 and cyc_rem > 85000 then
+                if b.self_lit then
+                    local stype = 1
+                    if base_col == pal.COL_AZURE_2 or base_col == pal.COL_AZURE_1 or base_col == pal.COL_CYAN then
+                        stype = 2
+                    elseif base_col == pal.COL_CRIMSON_3 or base_col == pal.COL_CRIMSON_2 then
+                        stype = 3
+                    end
+                    pl_tex = get_vram_tex("star_eq_" .. tostring(stype), "star_eq_" .. tostring(stype) .. ".simg")
+                else
+                    pl_tex = get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".simg")
+                end
+            end
             local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.8 and cyc_rem > 100000) and get_vram_tex("ring_band", "ring_band.simg") or nil
 
             local drew_3d = false
