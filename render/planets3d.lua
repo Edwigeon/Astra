@@ -787,6 +787,29 @@ end
 
 local OCC_CAM, OCC_WORLD = {}, {}
 
+-- Depth-tested camera-facing 2D billboard using the shared 256x256 Bayer-dithered
+-- radial star_glow.simg mask. Drawn slightly behind the star's front sphere so:
+--  * The star's visible 3D silhouette remains intact in front of the glow.
+--  * Foreground planets/ships/stations occlude the glow via Plane 2's Z-buffer.
+--  * Transparent mask bits (0) are discarded without writing depth.
+local function draw_star_glow_billboard(b, p2_x, p2_y, r_raw, cz_eff, glow_tex, min_x, min_y, max_x, max_y)
+    if not glow_tex or r_raw < 1.5 then return end
+    local vdp = _G.vdp
+    local glow_r = min(420.0, r_raw * 2.9)
+    local x0, y0 = p2_x - glow_r, p2_y - glow_r
+    local x1, y1 = p2_x + glow_r, p2_y + glow_r
+    if x1 < min_x or x0 > max_x or y1 < min_y or y0 > max_y then return end
+
+    local zb = z_map(cz_eff + b.rad * 0.25)
+    local band = (r_raw >= 40.0) and 8 or ((r_raw >= 16.0) and 7 or ((r_raw >= 6.0) and 6 or 5))
+    if vdp.draw_quad_tex then
+        vdp.draw_quad_tex(x0, y0, zb, x1, y0, zb, x1, y1, zb, x0, y1, zb, glow_tex, band, 2, 15, false, false)
+    elseif vdp.draw_tri_tex then
+        vdp.draw_tri_tex(x0, y0, zb, 0.0, 0.0, x1, y0, zb, 1.0, 0.0, x1, y1, zb, 1.0, 1.0, glow_tex, band, 2, 15, false, false)
+        vdp.draw_tri_tex(x0, y0, zb, 0.0, 0.0, x1, y1, zb, 1.0, 1.0, x0, y1, zb, 0.0, 1.0, glow_tex, band, 2, 15, false, false)
+    end
+end
+
 function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local list = state.dist_circles
     if not list or #list == 0 then return end
@@ -817,7 +840,7 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
         local r_p1 = (b.rad / max(1.0, app_d)) * focal
         local r_raw = r_p1 * 3.0
         local ir = max(2, min(1800, floor(r_raw + 0.5)))
-        local cull_r = b.has_ring and (ir * 2.2) or ir
+        local cull_r = b.has_ring and (ir * 2.2) or (b.self_lit and min(420, floor(r_raw * 2.9 + 0.5)) or ir)
 
         if sx + cull_r >= min_x and sx - cull_r <= max_x and sy + cull_r >= min_y and sy - cull_r <= max_y then
             local base_col = b.col or pal.COL_AZURE_1
@@ -873,8 +896,12 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                 end
             end
             local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.5 and budget_frac > 0.08) and get_vram_tex("ring_band", "ring_band.simg") or nil
+            local glow_tex = (hw_3d and b.self_lit and r_raw >= 1.5 and budget_frac > 0.08) and get_vram_tex("star_glow", "star_glow.simg") or nil
 
             local drew_3d = false
+            if glow_tex then
+                draw_star_glow_billboard(b, p2_x, p2_y, r_raw, cz_eff, glow_tex, min_x, min_y, max_x, max_y)
+            end
             if pl_tex then
                 local lon_s, lat_s
                 if r_raw >= 120.0 then
