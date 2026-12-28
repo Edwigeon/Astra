@@ -184,13 +184,8 @@ function M.draw_frame(state, cx, cy, cw, ch)
         raster3d.draw_3d_segment(state, s.x, s.y, s.z, s.x + s.dx, s.y + s.dy, s.z + s.dz, s.col, r_focal, r_cx, r_cy, r_x0, r_y0, r_x1, r_y1)
     end
 
-    if hw_p2 then vdp.set_ztest(false, 2) end
-    if hw_p2 then
-        vdp.clear_zbuffer(1)
-        vdp.set_ztest(true, 1)
-    end
     planets3d.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
-    if hw_p2 then vdp.set_ztest(false, 1) end
+    if hw_p2 then vdp.set_ztest(false, 2) end
     draw2d.draw_far_beacons_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local sway_x, sway_y = cockpit.update_sway(state)
     hud.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_x, sway_y)
@@ -228,16 +223,29 @@ function M.draw_frame(state, cx, cy, cw, ch)
             p.frames, p.last_ms, p.cyc_peak = 0, now_ms, p.cyc_last
         end
     end
-    if sys.memory_used then p.mem_kb = floor(sys.memory_used() / 1024) end
+    local ui = _G.ui
+    local sm = (ui and ui.sample_system_metrics) and ui.sample_system_metrics() or nil
+    local mi = (not sm and sys.memory_info) and sys.memory_info() or nil
+    if sm then
+        p.mem_kb = sm.mem_used_kb or p.mem_kb
+        p.mem_peak_kb = sm.heap_peak_kb or p.mem_kb
+        p.mem_pct = sm.mem_pct or 0
+    elseif mi then
+        p.mem_kb = floor((mi.heap_used or 0) / 1024)
+        p.mem_peak_kb = floor((mi.heap_peak or 0) / 1024)
+        p.mem_pct = floor(((mi.heap_used or 0) * 100) / max(1, mi.heap_limit or 1))
+    elseif sys.memory_used then
+        p.mem_kb = floor(sys.memory_used() / 1024)
+    end
     if state.show_perf then
         local pct = floor((p.cyc_avg * 100) / cpu_cap)
         local v_pct = floor((p.vdp_avg * 100) / vdp_cap)
         local v_lbl = string.format("%3dK/%dK (%2d%%)", floor(p.vdp_avg / 1000), floor(vdp_cap / 1000), v_pct)
         local s_lbl = string.format("%dK/%dK", floor(p.scp_avg / 1000), floor(scp_cap / 1000))
         local st_3d = tostring(planets3d.get_3d_status()):sub(1, 7)
-        vdp.fill_rect(cx + 8, cy + 8, 184, 50, pal.COL_BLACK, 2)
-        vdp.draw_rect(cx + 8, cy + 8, 184, 50, pal.COL_SLATE_3, 2)
-        vdp.draw_text(string.format("FPS:%2d  MEM:%dK", p.fps, p.mem_kb), cx + 13, cy + 12, 1, pal.COL_CYAN, 2)
+        vdp.fill_rect(cx + 8, cy + 8, 196, 50, pal.COL_BLACK, 2)
+        vdp.draw_rect(cx + 8, cy + 8, 196, 50, pal.COL_SLATE_3, 2)
+        vdp.draw_text(string.format("FPS:%2d MEM:%dK PK:%dK", p.fps, p.mem_kb, p.mem_peak_kb or p.mem_kb), cx + 13, cy + 12, 1, pal.COL_CYAN, 2)
         vdp.draw_text(string.format("CPU:%3dK/%dK (%2d%%)", floor(p.cyc_avg / 1000), floor(cpu_cap / 1000), pct), cx + 13, cy + 22, 1, pal.COL_VERDANT_3, 2)
         vdp.draw_text("VDP:" .. v_lbl, cx + 13, cy + 32, 1, pal.COL_SILVER, 2)
         vdp.draw_text("SCP:" .. s_lbl .. "  3D:" .. st_3d, cx + 13, cy + 42, 1, pal.COL_GOLD, 2)
