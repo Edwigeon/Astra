@@ -68,9 +68,9 @@ function M.try_dock(state)
         return
     end
 
-    -- Planetary Surface Port Auto-Dock when in orbital approach (< 25km altitude)
+    -- Planetary Surface Port Auto-Dock when in orbital approach (< 50km altitude)
     local pl = state.near_planet
-    if pl and pl.ports and pl.ports[1] and (state.planet_alt or 999999) <= 2500.0 then
+    if pl and pl.ports and pl.ports[1] and (state.planet_alt or 999999) <= 5000.0 then
         if not economy.has_autodock(state) then
             state.msg = "PLANETARY LANDING REQUIRES AUTODOCK"
             state.msg_t = 1.6
@@ -91,7 +91,7 @@ function M.try_dock(state)
         return
     end
 
-    state.msg = "APPROACH STATION (<2.6km) OR CITY (<25km)"
+    state.msg = "APPROACH STATION (<2.6km) OR CITY (<50km)"
     state.msg_t = 1.5
 end
 
@@ -117,9 +117,9 @@ function M.step_autodock(state, dt, manual_override)
         local level_to_pad = false
 
         if ad.stage == "DESCENT" then
-            tgt_x = port.x + pnx * 450.0
-            tgt_y = port.y + pny * 450.0
-            tgt_z = port.z + pnz * 450.0
+            tgt_x = port.x + pnx * 650.0
+            tgt_y = port.y + pny * 650.0
+            tgt_z = port.z + pnz * 650.0
             local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
             if math.sqrt(dx * dx + dy * dy + dz * dz) < 20.0 then
                 ad.stage = "PAD ALIGN"

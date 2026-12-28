@@ -128,6 +128,11 @@ function M.draw_frame(state, cx, cy, cw, ch)
     end
     for _, pl in ipairs(state.planets or {}) do
         push_obj("planet", pl, pl.x, pl.y, pl.z, 0, 0, 0, pl.col, pl.edge, 1.0, pl.radius, false, pl.has_ring, nil)
+        for _, pt in ipairs(pl.ports or {}) do
+            local p_yaw = math.atan2(pt.nx, pt.nz)
+            local p_pit = -math.asin(max(-1.0, min(1.0, pt.ny)))
+            push_obj("pad", meshes.OUTPOST, pt.x + pt.nx * 5.0, pt.y + pt.ny * 5.0, pt.z + pt.nz * 5.0, p_pit, p_yaw, 0, pal.COL_SLATE_3, pal.COL_GOLD, 0.85, 10.0, false, false, 4000.0)
+        end
     end
     for _, st in ipairs(state.stations or {}) do
         local st_mesh = (st.kind == "outpost") and meshes.OUTPOST or meshes.CORIOLIS

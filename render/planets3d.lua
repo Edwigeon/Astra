@@ -319,8 +319,14 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                 ax_w, ay_w, az_w = math3d.v_norm(tilt, 0.98, tilt * 0.5)
             end
 
+            local ci = (sys and sys.cycle_info) and sys.cycle_info() or nil
+            local cpu_frac = ci and (ci.cpu_remaining / max(1, ci.cpu_cap)) or 1.0
+            local vdp_frac = ci and (ci.vdp_remaining / max(1, ci.vdp_cap)) or 1.0
+            local budget_frac = min(cpu_frac, vdp_frac)
+            local lod_scale = (budget_frac < 0.22) and 0.50 or ((budget_frac < 0.40) and 0.75 or 1.0)
+
             local pl_tex
-            if hw_3d and r_p1 >= 1.0 and cyc_rem > 85000 then
+            if hw_3d and r_p1 >= 1.0 and budget_frac > 0.12 then
                 if b.self_lit then
                     local stype = 1
                     if base_col == pal.COL_AZURE_2 or base_col == pal.COL_AZURE_1 or base_col == pal.COL_CYAN then
@@ -333,23 +339,32 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                     pl_tex = get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".simg")
                 end
             end
-            local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.5 and cyc_rem > 100000) and get_vram_tex("ring_band", "ring_band.simg") or nil
+            local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.5 and budget_frac > 0.16) and get_vram_tex("ring_band", "ring_band.simg") or nil
 
             local drew_3d = false
             if pl_tex then
                 local lon_s, lat_s
-                if cyc_rem < 160000 then
-                    lon_s, lat_s = 8, 5
-                elseif r_raw >= 42.0 then
-                    lon_s, lat_s = 16, 10
-                elseif r_raw >= 15.0 then
-                    lon_s, lat_s = 12, 8
+                if r_raw >= 240.0 then
+                    lon_s, lat_s = 22, 14
+                elseif r_raw >= 110.0 then
+                    lon_s, lat_s = 18, 12
+                elseif r_raw >= 50.0 then
+                    lon_s, lat_s = 14, 9
+                elseif r_raw >= 20.0 then
+                    lon_s, lat_s = 10, 6
+                elseif r_raw >= 8.0 then
+                    lon_s, lat_s = 7, 4
                 else
-                    lon_s, lat_s = 8, 5
+                    lon_s, lat_s = 4, 3
+                end
+                if lod_scale < 1.0 then
+                    lon_s = max(4, floor(lon_s * lod_scale + 0.5))
+                    lat_s = max(3, floor(lat_s * lod_scale + 0.5))
                 end
                 drew_3d = draw_planet_3d_tex(state, b, focal_p2, cx_p2, cy_p2, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit)
                 if ring_tex and drew_3d then
-                    draw_ring_3d_tex(state, b, ir, focal_p2, cx_p2, cy_p2, sdx, sdy, sdz, ring_tex)
+                    local ring_px = floor(ir * lod_scale)
+                    draw_ring_3d_tex(state, b, ring_px, focal_p2, cx_p2, cy_p2, sdx, sdy, sdz, ring_tex)
                 end
             elseif hw_3d and vdp.draw_tri and cz_eff >= 1.0 then
                 -- Distant body (< 3px on Plane 2): Z-buffered 2-tri dot on Plane 2

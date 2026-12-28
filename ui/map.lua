@@ -74,7 +74,7 @@ function M.draw(state, cx, cy, cw, view_h)
         end
     else
         local ocx, ocy = map_x0 + floor(map_w * 0.5), map_y0 + floor(map_h * 0.5)
-        local sc_orr = (min(map_w, map_h) * 0.45) / 1400000.0
+        local sc_orr = (min(map_w, map_h) * 0.45) / 60000000.0
         fill(ocx - 3, ocy - 3, 7, 7, state.star and state.star.col or pal.COL_GOLD, 2)
         for _, pl in ipairs(state.planets or {}) do
             local pr = floor(pl.orbit_r * sc_orr)

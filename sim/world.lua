@@ -73,7 +73,7 @@ function M.update_orbits(state, dt)
     if not state.supercruise then
         if state.near_station and (state.station_dist or 999999) < 320.0 then
             soi_body = state.near_station
-        elseif state.near_planet and (state.planet_alt or 999999) < 8000.0 then
+        elseif state.near_planet and (state.planet_alt or 999999) < 25000.0 then
             soi_body = state.near_planet
         end
         if soi_body then

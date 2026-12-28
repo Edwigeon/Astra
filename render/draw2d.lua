@@ -15,10 +15,12 @@ function M.fmt_dist(d)
         return string.format("%.1fkm", d * 0.01)
     elseif d < 100000.0 then
         return string.format("%.0fkm", d * 0.01)
+    elseif d < 3000000.0 then
+        return string.format("%.1fMm", d * 0.00001)
     else
-        local mm = d * 0.00001
-        if mm >= 100.0 then return string.format("%.0fMm", mm) end
-        return string.format("%.1fMm", mm)
+        local ls = d / 29979246.0
+        if ls >= 10.0 then return string.format("%.1fLs", ls) end
+        return string.format("%.2fLs", ls)
     end
 end
 
@@ -29,8 +31,10 @@ function M.fmt_spd(u)
         return string.format("%.1fkm/s", u * 0.01)
     elseif u < 100000.0 then
         return string.format("%.0fkm/s", u * 0.01)
-    else
+    elseif u < 3000000.0 then
         return string.format("%.1fMm/s", u * 0.00001)
+    else
+        return string.format("%.2fc", u / 29979246.0)
     end
 end
 
