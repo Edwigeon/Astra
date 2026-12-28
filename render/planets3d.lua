@@ -349,20 +349,18 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
             local drew_3d = false
             if pl_tex then
                 local lon_s, lat_s
-                if r_raw >= 180.0 then
-                    lon_s, lat_s = 14, 9
-                elseif r_raw >= 80.0 then
+                if r_raw >= 45.0 then
+                    lon_s, lat_s = 16, 10
+                elseif r_raw >= 16.0 then
                     lon_s, lat_s = 12, 8
-                elseif r_raw >= 35.0 then
-                    lon_s, lat_s = 9, 6
-                elseif r_raw >= 14.0 then
-                    lon_s, lat_s = 7, 4
+                elseif r_raw >= 6.0 then
+                    lon_s, lat_s = 8, 5
                 else
-                    lon_s, lat_s = 4, 3
+                    lon_s, lat_s = 6, 4
                 end
                 if lod_scale < 1.0 then
-                    lon_s = max(4, floor(lon_s * lod_scale + 0.5))
-                    lat_s = max(3, floor(lat_s * lod_scale + 0.5))
+                    lon_s = max(6, floor(lon_s * lod_scale + 0.5))
+                    lat_s = max(4, floor(lat_s * lod_scale + 0.5))
                 end
                 drew_3d = draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit)
                 if ring_tex and drew_3d then
