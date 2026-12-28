@@ -7,6 +7,7 @@ local math3d   = load_mod("core/math3d")
 local meshes   = load_mod("assets/meshes")
 local raster3d = load_mod("render/raster3d")
 local planets3d= load_mod("render/planets3d")
+local lighting = load_mod("render/lighting")
 local draw2d   = load_mod("render/draw2d")
 local sfx      = load_mod("assets/audio")
 
@@ -48,6 +49,7 @@ local function ensure_dev(state)
             shade_idx = 1,
             lod_idx = 2,
             rings = false,
+            moon_eclipse = false,
             auto_spin = true,
             auto_light = false,
             light_az = 0.65,
@@ -159,7 +161,21 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
     local idx = 1
 
     local rnx, rny, rnz = ax_w, ay_w, az_w
+    local rny_t = rny * crx - rnz * srx
+    local rnz_t = rny * srx + rnz * crx
     local r_in2, r_out2 = (rad * 1.30)^2, (rad * 2.08)^2
+
+    local occ_cam = nil
+    local moon_cx, moon_cy, moon_cz, moon_rad = 0, 0, 0, 26.0
+    if d.moon_eclipse and sub.kind ~= "star" then
+        local ma = d.time * 0.85
+        local mr = rad * 2.15
+        local mwx, mwy, mwz = cos(ma) * mr, sin(ma * 0.7) * 28.0, sin(ma) * mr
+        local mpy = mwy * crx - mwz * srx
+        local mpz = mwy * srx + mwz * crx
+        moon_cx, moon_cy, moon_cz = mwx, -mpy, z_dist + mpz
+        occ_cam = { { cx = moon_cx, cy = moon_cy, cz = moon_cz, rad = moon_rad } }
+    end
 
     for j = 0, lat_s do
         local v = j / lat_s
@@ -174,37 +190,22 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
             local px = (u_x * clon + v_x * slon) * r_lat + ax_w * srad
             local py = (u_y * clon + v_y * slon) * r_lat + ay_w * srad
             local pz = (u_z * clon + v_z * slon) * r_lat + az_w * srad
-            -- Tilt camera pitch rot_x
             local py_t = py * crx - pz * srx
             local pz_t = py * srx + pz * crx
             sx_a[idx] = px
             sy_a[idx] = -py_t
             sz_a[idx] = z_dist + pz_t
             su_a[idx], sv_a[idx] = u, v
-            local vnx, vny, vnz = px / rad, -py_t / rad, pz_t / rad
-            local ndotl = vnx * slx + vny * sly + vnz * slz
-            if d.rings and sub.kind ~= "star" and ndotl > -0.05 then
-                local rny_t = rny * crx - rnz * srx
-                local rnz_t = rny * srx + rnz * crx
-                local denom = slx * rnx + sly * (-rny_t) + slz * rnz_t
-                if math.abs(denom) > 0.04 then
-                    local t_hit = -(px * rnx + (-py_t) * (-rny_t) + pz_t * rnz_t) / denom
-                    if t_hit > 0.0 then
-                        local hx = px + slx * t_hit
-                        local hy = -py_t + sly * t_hit
-                        local hz = pz_t + slz * t_hit
-                        local r2 = hx * hx + hy * hy + hz * hz
-                        if r2 >= r_in2 and r2 <= r_out2 then ndotl = ndotl - 0.42 end
-                    end
-                end
-            end
-            sl_a[idx] = max(0.02, min(0.98, (ndotl + 0.35) / 0.90))
+            sl_a[idx] = lighting.planet_vertex_u(
+                px, -py_t, pz_t, 1.0 / rad, slx, sly, slz,
+                d.rings and sub.kind ~= "star", rnx, -rny_t, rnz_t, r_in2, r_out2,
+                occ_cam, 0, 0, z_dist
+            )
             idx = idx + 1
         end
     end
 
     local function z_m(z) return max(0.011, z * 0.01) end
-    local BAYER = { -0.38, 0.12, 0.38, -0.12 }
 
     local function emit(ia, ib, ic, d_idx)
         local x0, y0, z0 = sx_a[ia], sy_a[ia], sz_a[ia]
@@ -237,7 +238,7 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
             else
                 local nl = sqrt(nx * nx + ny * ny + nz * nz)
                 local ndotl = (nl > 1e-5) and ((nx * slx + ny * sly + nz * slz) / nl) or 0
-                local band = floor(max(0, min(8, 3.8 + ndotl * 4.5 + BAYER[(d_idx % 4) + 1])) + 0.5)
+                local band = floor(max(0, min(8, 3.8 + ndotl * 4.5 + lighting.bayer_offset(d_idx))) + 0.5)
                 draw_tri_tex(p0x, p0y, z_m(z0), su_a[ia], sv_a[ia], p1x, p1y, z_m(z1), su_a[ib], sv_a[ib], p2x, p2y, z_m(z2), su_a[ic], sv_a[ic], pl_tex, band, 2, 15, false, false)
             end
         end
@@ -252,13 +253,27 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
         end
     end
 
+    if d.moon_eclipse and sub.kind ~= "star" and vdp.draw_tri then
+        local msx, msy = cx_p2 + (moon_cx / moon_cz) * focal_p2, cy_p2 + (moon_cy / moon_cz) * focal_p2
+        local mr_px = (moon_rad / moon_cz) * focal_p2
+        local mzb = z_m(moon_cz)
+        local m_ef = lighting.sphere_eclipse_factor(moon_cx, moon_cy, moon_cz, slx, sly, slz, 0, 0, z_dist, rad)
+        local mband = floor(max(0, min(7, 2 + m_ef * 5)) + 0.5)
+        for s = 0, 9 do
+            local a0, a1 = (s / 10) * pi * 2, ((s + 1) / 10) * pi * 2
+            vdp.draw_tri(msx, msy, mzb, msx + cos(a0) * mr_px, msy + sin(a0) * mr_px, mzb, msx + cos(a1) * mr_px, msy + sin(a1) * mr_px, mzb, pal.COL_SILVER, mband, 2, 15, false)
+        end
+    end
+
     if d.rings and sub.kind ~= "star" then
         local ring_tex = load_dev_tex("ring_band", "ring_band.simg")
         if ring_tex then
             local segs = 28
             local r_in, r_out = rad * 1.30, rad * 2.08
+            local r_mid = rad * 1.69
             local step = (pi * 2.0) / segs
             local pxi, pyi, pzi, pxo, pyo, pzo
+            local p_rx, p_ry, p_rz
             for s = 0, segs do
                 local a = (s == segs) and 0 or (s * step)
                 local ca, sa = cos(a), sin(a)
@@ -272,14 +287,21 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
                 local xi, yi, zi = xform(r_in)
                 local xo, yo, zo = xform(r_out)
                 if s > 0 and zi > 2 and zo > 2 and pzi > 2 and pzo > 2 then
+                    local mx = ((p_rx + rx_w) * 0.5) * r_mid
+                    local my = ((p_ry + ry_w) * 0.5) * r_mid
+                    local mz = ((p_rz + rz_w) * 0.5) * r_mid
+                    local my_t = my * crx - mz * srx
+                    local mz_t = my * srx + mz * crx
+                    local rband, rop = lighting.ring_segment_light(mx, -my_t, mz_t, r_mid, slx, sly, slz, rnx, -rny_t, rnz_t, rad, nil, 0, 0, 0)
                     local six, siy = cx_p2 + (xi / zi) * focal_p2, cy_p2 + (yi / zi) * focal_p2
                     local sox, soy = cx_p2 + (xo / zo) * focal_p2, cy_p2 + (yo / zo) * focal_p2
                     local spix, spiy = cx_p2 + (pxi / pzi) * focal_p2, cy_p2 + (pyi / pzi) * focal_p2
                     local spox, spoy = cx_p2 + (pxo / pzo) * focal_p2, cy_p2 + (pyo / pzo) * focal_p2
-                    draw_tri_tex(spix, spiy, z_m(pzi), 0, 0, spox, spoy, z_m(pzo), 1, 0, sox, soy, z_m(zo), 1, 1, ring_tex, 5, 2, 14, false, false)
-                    draw_tri_tex(spix, spiy, z_m(pzi), 0, 0, sox, soy, z_m(zo), 1, 1, six, siy, z_m(zi), 0, 1, ring_tex, 5, 2, 14, false, false)
+                    draw_tri_tex(spix, spiy, z_m(pzi), 0, 0, spox, spoy, z_m(pzo), 1, 0, sox, soy, z_m(zo), 1, 1, ring_tex, rband, 2, rop, false, false)
+                    draw_tri_tex(spix, spiy, z_m(pzi), 0, 0, sox, soy, z_m(zo), 1, 1, six, siy, z_m(zi), 0, 1, ring_tex, rband, 2, rop, false, false)
                 end
                 pxi, pyi, pzi, pxo, pyo, pzo = xi, yi, zi, xo, yo, zo
+                p_rx, p_ry, p_rz = rx_w, ry_w, rz_w
             end
         end
     end
@@ -320,25 +342,8 @@ local function draw_mesh_lab(d, sub, cx_p2, cy_p2, focal_p2, slx, sly, slz)
             if (nx * x1 + ny * y1 + nz * z1) < 0 then
                 local band = 5
                 if shade_mode ~= "UNLIT" then
-                    local nl = sqrt(nx * nx + ny * ny + nz * nz)
-                    local inv_nl = (nl > 1e-5) and (1.0 / nl) or 0
-                    local nnx, nny, nnz = nx * inv_nl, ny * inv_nl, nz * inv_nl
-                    local ndotl = nnx * slx + nny * sly + nnz * slz
                     local mx, my, mz = (x1 + x2 + x3) * 0.3333, (y1 + y2 + y3) * 0.3333, (z1 + z2 + z3) * 0.3333
-                    local vl = sqrt(mx * mx + my * my + mz * mz)
-                    local inv_vl = (vl > 1e-5) and (1.0 / vl) or 0
-                    local vx, vy, vz = -mx * inv_vl, -my * inv_vl, -mz * inv_vl
-                    local ndotv = max(0, min(1, nnx * vx + nny * vy + nnz * vz))
-                    local spec = 0
-                    if ndotl > 0 then
-                        local hx, hy, hz = slx + vx, sly + vy, slz + vz
-                        local hl = sqrt(hx * hx + hy * hy + hz * hz)
-                        if hl > 1e-5 then
-                            local ndoth = max(0, (nnx * hx + nny * hy + nnz * hz) / hl)
-                            if ndoth > 0.80 then spec = ((ndoth - 0.80) / 0.20)^2 * 2.4 end
-                        end
-                    end
-                    band = floor(max(0, min(8, 2.2 + max(0, ndotl + 0.15) * 4.2 + (1 - ndotv) * 0.75 + spec)) + 0.5)
+                    band = lighting.mesh_face_band(nx, ny, nz, mx, my, mz, slx, sly, slz)
                 end
                 local sx1, sy1, sz1 = cx_p2 + (x1 / z1) * focal_p2, cy_p2 + (y1 / z1) * focal_p2, max(0.011, z1 * 0.01)
                 local sx2, sy2, sz2 = cx_p2 + (x2 / z2) * focal_p2, cy_p2 + (y2 / z2) * focal_p2, max(0.011, z2 * 0.01)
@@ -410,10 +415,10 @@ function M.draw(state, cx, cy, cw, ch)
     local by = cy + ch - 34
     fill(cx, by, cw, 34, pal.COL_BLACK, 2)
     draw_rect(cx, by, cw, 34, pal.COL_SLATE_3, 2)
-    draw_text("[Q/E]MODEL [T]TEX [B]SHADE [R]RING [V]LOD [P]SPIN [L]ORBIT [WASD/DRAG]LIGHT [WHEEL]ZOOM [ESC]BACK", cx + 8, by + 4, 1, pal.COL_GOLD, 2)
+    draw_text("[Q/E]MODEL [T]TEX [B]SHADE [R]RING [M]MOON [V]LOD [P]SPIN [L]ORBIT [WASD/DRAG]LIGHT [ESC]BACK", cx + 6, by + 4, 1, pal.COL_GOLD, 2)
 
     local btns = {
-        "< PREV", "NEXT >", "TEX", "SHADE", "RING", "SPIN", "LIGHT", "EXIT"
+        "< PREV", "NEXT >", "TEX", "SHADE", "RING", "MOON", "SPIN", "LIGHT", "EXIT"
     }
     local bw = floor((cw - 16) / #btns)
     for i = 1, #btns do
@@ -435,6 +440,7 @@ function M.handle_key(state, key, is_special)
         elseif k == "b" then d.shade_idx = (d.shade_idx % #SHADE_MODES) + 1; sfx.play_sfx(state, "ui_click")
         elseif k == "v" then d.lod_idx = (d.lod_idx % #LOD_PRESETS) + 1; sfx.play_sfx(state, "ui_click")
         elseif k == "r" then d.rings = not d.rings; sfx.play_sfx(state, "ui_click")
+        elseif k == "m" then d.moon_eclipse = not d.moon_eclipse; sfx.play_sfx(state, "ui_click")
         elseif k == "p" then d.auto_spin = not d.auto_spin; sfx.play_sfx(state, "ui_click")
         elseif k == "l" then d.auto_light = not d.auto_light; sfx.play_sfx(state, "ui_click")
         elseif k == "a" then d.light_az = d.light_az - 0.18
@@ -461,16 +467,17 @@ end
 function M.handle_click(state, cw, ch, lx, ly)
     local d = ensure_dev(state)
     if ly >= ch - 20 then
-        local bw = floor((cw - 16) / 8)
+        local bw = floor((cw - 16) / 9)
         local bi = floor((lx - 8) / bw) + 1
         if bi == 1 then d.sub_idx = ((d.sub_idx - 2) % #SUBJECTS) + 1; d.tex_idx = 1
         elseif bi == 2 then d.sub_idx = (d.sub_idx % #SUBJECTS) + 1; d.tex_idx = 1
         elseif bi == 3 then d.tex_idx = (d.tex_idx % 8) + 1
         elseif bi == 4 then d.shade_idx = (d.shade_idx % #SHADE_MODES) + 1
         elseif bi == 5 then d.rings = not d.rings
-        elseif bi == 6 then d.auto_spin = not d.auto_spin
-        elseif bi == 7 then d.auto_light = not d.auto_light
-        elseif bi == 8 then M.exit(state) end
+        elseif bi == 6 then d.moon_eclipse = not d.moon_eclipse
+        elseif bi == 7 then d.auto_spin = not d.auto_spin
+        elseif bi == 8 then d.auto_light = not d.auto_light
+        elseif bi == 9 then M.exit(state) end
         sfx.play_sfx(state, "ui_click")
     end
 end

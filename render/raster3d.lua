@@ -5,6 +5,7 @@ local load_mod = _G._astra_load_mod or require
 local pal      = load_mod("data/palette.dat")
 local ctrl     = load_mod("data/controls.dat")
 local math3d   = load_mod("core/math3d")
+local lighting = load_mod("render/lighting")
 
 local M = {}
 
@@ -149,11 +150,7 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
     local edge_col = edge_override or (override_col and pal.highlight_col(override_col)) or (mesh.edge or pal.highlight_col(base_col))
     local fcount = 0
 
-    local st_x = (state.star and state.star.x) or 0
-    local st_y = (state.star and state.star.y) or 0
-    local st_z = (state.star and state.star.z) or 0
-    local sdx, sdy, sdz = math3d.v_norm(st_x - ox, st_y - oy, st_z - oz)
-    local slx, sly, slz = math3d.dir_to_cam(state, sdx, sdy, sdz)
+    local _, _, _, slx, sly, slz = lighting.star_dir(state, ox, oy, oz)
 
     local vdp = _G.vdp
     local use_hw = (vdp and vdp.draw_tri and vdp.clear_zbuffer) and (not z_min and not z_max)
@@ -178,29 +175,9 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
                 if self_lit or override_col == pal.COL_WHITE then
                     band = 8
                 else
-                    local nl = sqrt(nx * nx + ny * ny + nz * nz)
-                    local inv_nl = (nl > 1e-5) and (1.0 / nl) or 0.0
-                    local nnx, nny, nnz = nx * inv_nl, ny * inv_nl, nz * inv_nl
-                    local ndotl = nnx * slx + nny * sly + nnz * slz
                     local mx, my, mz = (x1 + x2 + x3) * 0.3333, (y1 + y2 + y3) * 0.3333, (z1 + z2 + z3) * 0.3333
-                    local vl = sqrt(mx * mx + my * my + mz * mz)
-                    local inv_vl = (vl > 1e-5) and (1.0 / vl) or 0.0
-                    local vx, vy, vz = -mx * inv_vl, -my * inv_vl, -mz * inv_vl
-                    local ndotv = max(0.0, min(1.0, nnx * vx + nny * vy + nnz * vz))
-                    local rim = (1.0 - ndotv) * 0.75
-                    local spec = 0.0
-                    if ndotl > 0.0 then
-                        local hx, hy, hz = slx + vx, sly + vy, slz + vz
-                        local hl = sqrt(hx * hx + hy * hy + hz * hz)
-                        if hl > 1e-5 then
-                            local ndoth = max(0.0, (nnx * hx + nny * hy + nnz * hz) / hl)
-                            if ndoth > 0.80 then
-                                local st = (ndoth - 0.80) / 0.20
-                                spec = st * st * 2.4
-                            end
-                        end
-                    end
-                    band = floor(max(0, min(8, 2.2 + max(0.0, ndotl + 0.15) * 4.2 + rim + spec)) + 0.5)
+                    local ndotl
+                    band, ndotl = lighting.mesh_face_band(nx, ny, nz, mx, my, mz, slx, sly, slz)
                     if not use_hw then
                         if ndotl > 0.30 then fcol = pal.highlight_col(base_col)
                         elseif ndotl < -0.10 then fcol = pal.shadow_col(base_col) end
