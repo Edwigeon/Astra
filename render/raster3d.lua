@@ -179,8 +179,28 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
                     band = 8
                 else
                     local nl = sqrt(nx * nx + ny * ny + nz * nz)
-                    local ndotl = (nl > 1e-5) and ((nx * slx + ny * sly + nz * slz) / nl) or 0
-                    band = floor(max(0, min(8, 4.0 + ndotl * 3.8)) + 0.5)
+                    local inv_nl = (nl > 1e-5) and (1.0 / nl) or 0.0
+                    local nnx, nny, nnz = nx * inv_nl, ny * inv_nl, nz * inv_nl
+                    local ndotl = nnx * slx + nny * sly + nnz * slz
+                    local mx, my, mz = (x1 + x2 + x3) * 0.3333, (y1 + y2 + y3) * 0.3333, (z1 + z2 + z3) * 0.3333
+                    local vl = sqrt(mx * mx + my * my + mz * mz)
+                    local inv_vl = (vl > 1e-5) and (1.0 / vl) or 0.0
+                    local vx, vy, vz = -mx * inv_vl, -my * inv_vl, -mz * inv_vl
+                    local ndotv = max(0.0, min(1.0, nnx * vx + nny * vy + nnz * vz))
+                    local rim = (1.0 - ndotv) * 0.75
+                    local spec = 0.0
+                    if ndotl > 0.0 then
+                        local hx, hy, hz = slx + vx, sly + vy, slz + vz
+                        local hl = sqrt(hx * hx + hy * hy + hz * hz)
+                        if hl > 1e-5 then
+                            local ndoth = max(0.0, (nnx * hx + nny * hy + nnz * hz) / hl)
+                            if ndoth > 0.80 then
+                                local st = (ndoth - 0.80) / 0.20
+                                spec = st * st * 2.4
+                            end
+                        end
+                    end
+                    band = floor(max(0, min(8, 2.2 + max(0.0, ndotl + 0.15) * 4.2 + rim + spec)) + 0.5)
                     if not use_hw then
                         if ndotl > 0.30 then fcol = pal.highlight_col(base_col)
                         elseif ndotl < -0.10 then fcol = pal.shadow_col(base_col) end
@@ -203,7 +223,7 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
                 local z3s = max(0.011, f.z3 * 0.01)
                 draw_tri(x1, y1, z1s, x2, y2, z2s, x3, y3, z3s, f.col, f.band, 2, 15, false)
                 if draw_line_z then
-                    local eb = min(8, f.band + 2)
+                    local eb = (f.band >= 4) and min(8, f.band + 2) or max(1, f.band)
                     draw_line_z(x1, y1, z1s, x2, y2, z2s, edge_col, eb, 2)
                     draw_line_z(x2, y2, z2s, x3, y3, z3s, edge_col, eb, 2)
                     draw_line_z(x3, y3, z3s, x1, y1, z1s, edge_col, eb, 2)

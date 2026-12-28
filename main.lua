@@ -185,10 +185,21 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
                 if state._was_game_mode and (state._frame_tick - (state._esc_frame or -999)) > 4 then
                     if state.map_open then
                         state.map_open = false
+                    elseif state.phase == "TITLE" then
+                        if state.rebinding_action then
+                            state.rebinding_action = nil
+                        elseif state.menu_sub then
+                            state.menu_sub, state.menu_cursor, state.ctrl_notice = nil, 1, nil
+                        end
                     elseif state.phase == "PLAY" then
                         if state.help_open then
-                            if state.menu_sub then state.menu_sub, state.menu_cursor = nil, 1
-                            else state.help_open = false end
+                            if state.rebinding_action then
+                                state.rebinding_action = nil
+                            elseif state.menu_sub then
+                                state.menu_sub, state.menu_cursor, state.ctrl_notice = nil, 1, nil
+                            else
+                                state.help_open = false
+                            end
                         else
                             state.help_open, state.menu_sub, state.menu_cursor = true, nil, 1
                         end

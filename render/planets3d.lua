@@ -248,7 +248,14 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
         end
     end
 
-    local function emit_tri(ia, ib, ic)
+    local rnx, rny, rnz = 0, 1, 0
+    if b.has_ring then
+        rnx, rny, rnz = math3d.dir_to_cam(state, b.ring_nx or 0.15, b.ring_ny or 0.96, b.ring_nz or 0.22)
+    end
+    local r_in2, r_out2 = (rad * 1.30) * (rad * 1.30), (rad * 2.08) * (rad * 2.08)
+    local BAYER = { -0.38, 0.12, 0.38, -0.12 }
+
+    local function emit_tri(ia, ib, ic, dither_idx)
         local x0, y0, z0 = SP_X[ia], SP_Y[ia], SP_Z[ia]
         local x1, y1, z1 = SP_X[ib], SP_Y[ib], SP_Z[ib]
         local x2, y2, z2 = SP_X[ic], SP_Y[ic], SP_Z[ic]
@@ -261,15 +268,57 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
         local n_dot_v = nx * x0 + ny * y0 + nz * z0
         if n_dot_v < 0 then
             local nl = sqrt(nx * nx + ny * ny + nz * nz)
+            local inv_nl = (nl > 1e-5) and (1.0 / nl) or 0.0
+            local nnx, nny, nnz = nx * inv_nl, ny * inv_nl, nz * inv_nl
+            local mx, my, mz = (x0 + x1 + x2) * 0.3333, (y0 + y1 + y2) * 0.3333, (z0 + z1 + z2) * 0.3333
+            local vl = sqrt(mx * mx + my * my + mz * mz)
+            local inv_vl = (vl > 1e-5) and (1.0 / vl) or 0.0
+            local vx, vy, vz = -mx * inv_vl, -my * inv_vl, -mz * inv_vl
+            local ndotv = max(0.0, min(1.0, nnx * vx + nny * vy + nnz * vz))
+            local dither = BAYER[(dither_idx % 4) + 1]
+
             local band = 8
             if self_lit then
-                local vl = sqrt(x0 * x0 + y0 * y0 + z0 * z0)
-                local ndotv = (nl > 1e-5 and vl > 1e-5) and (-n_dot_v / (nl * vl)) or 1.0
-                band = floor(max(5, min(8, 5.4 + ndotv * 2.8)) + 0.5)
+                band = floor(max(5, min(8, 5.5 + ndotv * 2.9 + dither * 0.6)) + 0.5)
             else
-                local ndotl = (nl > 1e-5) and ((nx * slx + ny * sly + nz * slz) / nl) or 0
-                local boost = (ndotl > 0.60) and 0.6 or 0.0
-                band = floor(max(0, min(8, 3.8 + ndotl * 4.5 + boost)) + 0.5)
+                local ndotl = nnx * slx + nny * sly + nnz * slz
+                -- Diffuse terminator + soft twilight wrap
+                local diff = max(0.0, (ndotl + 0.12) / 1.12)
+                -- Fresnel atmospheric limb glow on lit/twilight edge
+                local rim_t = max(0.0, 1.0 - ndotv / 0.44)
+                local rim = rim_t * rim_t * max(0.05, min(1.0, ndotl + 0.38)) * 1.45
+                -- Blinn-Phong half-vector specular glint
+                local hx, hy, hz = slx + vx, sly + vy, slz + vz
+                local hl = sqrt(hx * hx + hy * hy + hz * hz)
+                local spec = 0.0
+                if hl > 1e-5 and ndotl > 0.05 then
+                    local ndoth = max(0.0, (nnx * hx + nny * hy + nnz * hz) / hl)
+                    if ndoth > 0.82 then
+                        local s_t = (ndoth - 0.82) / 0.18
+                        spec = s_t * s_t * 2.1
+                    end
+                end
+                local raw_band = 0.35 + diff * 6.8 + rim + spec + dither
+
+                -- Analytical ring shadow cast onto planet surface
+                if b.has_ring and ndotl > -0.05 then
+                    local denom = slx * rnx + sly * rny + slz * rnz
+                    if abs(denom) > 0.04 then
+                        local px_l, py_l, pz_l = mx - bcx, my - bcy, mz - bcz
+                        local t_hit = -(px_l * rnx + py_l * rny + pz_l * rnz) / denom
+                        if t_hit > 0.0 then
+                            local hx_r = px_l + slx * t_hit
+                            local hy_r = py_l + sly * t_hit
+                            local hz_r = pz_l + slz * t_hit
+                            local r2_hit = hx_r * hx_r + hy_r * hy_r + hz_r * hz_r
+                            if r2_hit >= r_in2 and r2_hit <= r_out2 then
+                                raw_band = raw_band - 2.6
+                            end
+                        end
+                    end
+                end
+
+                band = floor(max(0, min(8, raw_band)) + 0.5)
             end
             emit_tri_tex_clipped(
                 x0, y0, z0, SP_U[ia], SP_V[ia],
@@ -286,8 +335,9 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
         for i = 0, lon_segs - 1 do
             local p00, p10 = row0 + i, row0 + i + 1
             local p01, p11 = row1 + i, row1 + i + 1
-            if j > 0 then emit_tri(p00, p11, p10) end
-            if j < lat_segs - 1 then emit_tri(p00, p01, p11) end
+            local d_idx = i + j * 2
+            if j > 0 then emit_tri(p00, p11, p10, d_idx) end
+            if j < lat_segs - 1 then emit_tri(p00, p01, p11, d_idx + 1) end
         end
     end
     return true
