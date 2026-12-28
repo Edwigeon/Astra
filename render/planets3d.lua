@@ -303,7 +303,7 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     local y1 = min(max_y, math.ceil(y_bot) + 1)
     if y1 < y0 then return end
 
-    local step_y = (ir >= 130) and 3 or ((ir >= 60) and 2 or 1)
+    local step_y = (ir >= 120) and 3 or ((ir >= 50) and 2 or 1)
 
     local has_ring = b.has_ring == true
     local rnx, rny, rnz = 0, 1, 0
@@ -316,8 +316,9 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     local inv_f = 1.0 / focal_p2
     local ring_shadow_fn = lighting.ring_shadow_factor
     local eclipse_fn = lighting.sphere_eclipse_factor
-    local step_x = max(3, floor(ir / 24))
+    local step_x = max(5, floor(ir / 12))
     local nlx, nly, nlz = -lvx, -lvy, -lvz
+    local fine_bands = (ir < 60)
 
     for y = y0, y1, step_y do
         local h_row = min(step_y, y1 - y + 1)
@@ -353,27 +354,31 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
                 local a8, b8, c8, d8 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.24)
                 if a8 and not c8 and a8 <= -c + 1e-4 and b8 >= c - 1e-4 then
                     emit_u_span(a8, b8, nil, nil, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
-                else
+                elseif fine_bands then
                     emit_u_span(a1, b1, c1, d1, inv_c, sx_row, y, h_row, 1, min_x, max_x, fill_rect, fill_dither)
-
                     local a2, b2, c2s, d2 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.24)
                     emit_u_span(a2, b2, c2s, d2, inv_c, sx_row, y, h_row, 3, min_x, max_x, fill_rect, fill_dither)
-
                     local a3, b3, c3, d3 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.16)
                     emit_u_span(a3, b3, c3, d3, inv_c, sx_row, y, h_row, 5, min_x, max_x, fill_rect, fill_dither)
-
                     local a4, b4, c4, d4 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.08)
                     emit_u_span(a4, b4, c4, d4, inv_c, sx_row, y, h_row, 7, min_x, max_x, fill_rect, fill_dither)
-
                     local a5, b5, c5, d5 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.00)
                     emit_u_span(a5, b5, c5, d5, inv_c, sx_row, y, h_row, 9, min_x, max_x, fill_rect, fill_dither)
-
                     local a6, b6, c6, d6 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.08)
                     emit_u_span(a6, b6, c6, d6, inv_c, sx_row, y, h_row, 11, min_x, max_x, fill_rect, fill_dither)
-
                     local a7, b7, c7, d7 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.16)
                     emit_u_span(a7, b7, c7, d7, inv_c, sx_row, y, h_row, 13, min_x, max_x, fill_rect, fill_dither)
-
+                    emit_u_span(a8, b8, c8, d8, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
+                else
+                    emit_u_span(a1, b1, c1, d1, inv_c, sx_row, y, h_row, 2, min_x, max_x, fill_rect, fill_dither)
+                    local a2, b2, c2s, d2 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.20)
+                    emit_u_span(a2, b2, c2s, d2, inv_c, sx_row, y, h_row, 5, min_x, max_x, fill_rect, fill_dither)
+                    local a3, b3, c3, d3 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.09)
+                    emit_u_span(a3, b3, c3, d3, inv_c, sx_row, y, h_row, 8, min_x, max_x, fill_rect, fill_dither)
+                    local a4, b4, c4, d4 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.02)
+                    emit_u_span(a4, b4, c4, d4, inv_c, sx_row, y, h_row, 11, min_x, max_x, fill_rect, fill_dither)
+                    local a5, b5, c5, d5 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.13)
+                    emit_u_span(a5, b5, c5, d5, inv_c, sx_row, y, h_row, 13, min_x, max_x, fill_rect, fill_dither)
                     emit_u_span(a8, b8, c8, d8, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
                 end
             end
@@ -573,17 +578,26 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
             local base_col = b.col or pal.COL_AZURE_1
             local sdx, sdy, sdz, slx, sly, slz = lighting.star_dir(state, b.x, b.y, b.z)
 
-            -- Collect nearby planetary/lunar occluders for eclipse shadows
+            -- Collect only planetary/lunar occluders actually between b and the star
             local oc = 0
             if not b.self_lit and #list > 1 then
+                local brad = b.rad
                 for j = 1, #list do
                     local ob = list[j]
                     if ob ~= b and not ob.self_lit then
-                        oc = oc + 1
-                        local c_entry = OCC_CAM[oc]; if not c_entry then c_entry = {}; OCC_CAM[oc] = c_entry end
-                        c_entry.cx, c_entry.cy, c_entry.cz, c_entry.rad = ob.cx_o, ob.cy_o, ob.cz, ob.rad
-                        local w_entry = OCC_WORLD[oc]; if not w_entry then w_entry = {}; OCC_WORLD[oc] = w_entry end
-                        w_entry.x, w_entry.y, w_entry.z, w_entry.rad = ob.x, ob.y, ob.z, ob.rad
+                        local dx, dy, dz = ob.x - b.x, ob.y - b.y, ob.z - b.z
+                        local proj = dx * sdx + dy * sdy + dz * sdz
+                        if proj > 0.0 then
+                            local max_r = brad + ob.rad * 1.25
+                            local perp2 = (dx * dx + dy * dy + dz * dz) - proj * proj
+                            if perp2 < max_r * max_r then
+                                oc = oc + 1
+                                local c_entry = OCC_CAM[oc]; if not c_entry then c_entry = {}; OCC_CAM[oc] = c_entry end
+                                c_entry.cx, c_entry.cy, c_entry.cz, c_entry.rad = ob.cx_o, ob.cy_o, ob.cz, ob.rad
+                                local w_entry = OCC_WORLD[oc]; if not w_entry then w_entry = {}; OCC_WORLD[oc] = w_entry end
+                                w_entry.x, w_entry.y, w_entry.z, w_entry.rad = ob.x, ob.y, ob.z, ob.rad
+                            end
+                        end
                     end
                 end
             end
