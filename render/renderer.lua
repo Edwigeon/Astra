@@ -188,6 +188,11 @@ function M.draw_frame(state, cx, cy, cw, ch)
             if used > p.cyc_peak then p.cyc_peak = used end
         end
     end
+    local ci = (sys and sys.cycle_info) and sys.cycle_info() or nil
+    local cpu_cap = (ci and ci.cpu_cap and ci.cpu_cap > 0) and ci.cpu_cap or 600000
+    local vdp_cap = (ci and ci.vdp_cap and ci.vdp_cap > 0) and ci.vdp_cap or 400000
+    local scp_cap = (ci and ci.scp_cap and ci.scp_cap > 0) and ci.scp_cap or 250000
+
     if v_start and sys and sys.vdp_cycles_remaining then
         local vused = v_start - sys.vdp_cycles_remaining()
         if vused >= 0 then
@@ -198,11 +203,10 @@ function M.draw_frame(state, cx, cy, cw, ch)
         local v_est = 4000 + floor((p1_w * p1_h) / 4) + floor((cw * view_h) / 4) + oc * 420 + cc * 9200
         p.vdp_avg = (p.vdp_avg == 0) and v_est or floor(p.vdp_avg * 0.85 + v_est * 0.15)
     end
-    if sys and sys.scp_cycles_remaining then
-        local sused = 250000 - sys.scp_cycles_remaining()
-        if sused >= 0 then
-            p.scp_avg = (p.scp_avg == 0) and sused or floor(p.scp_avg * 0.85 + sused * 0.15)
-        end
+    local scp_rem = (ci and ci.scp_remaining) or ((sys and sys.scp_cycles_remaining) and sys.scp_cycles_remaining() or nil)
+    if scp_rem then
+        local sused = max(0, scp_cap - scp_rem)
+        p.scp_avg = (p.scp_avg == 0) and sused or floor(p.scp_avg * 0.85 + sused * 0.15)
     end
     if sys and sys.uptime then
         local now_ms = sys.uptime()
@@ -216,15 +220,15 @@ function M.draw_frame(state, cx, cy, cw, ch)
     end
     if sys and sys.memory_used then p.mem_kb = floor(sys.memory_used() / 1024) end
     if state.show_perf then
-        local pct = floor((p.cyc_avg * 100) / 600000)
-        local v_pct = floor((p.vdp_avg * 100) / 400000)
-        local v_lbl = (v_start and "" or "~") .. string.format("%3dK/400K (%2d%%)", floor(p.vdp_avg / 1000), v_pct)
-        local s_lbl = (sys and sys.scp_cycles_remaining) and string.format("%dK/250K", floor(p.scp_avg / 1000)) or "0K"
+        local pct = floor((p.cyc_avg * 100) / cpu_cap)
+        local v_pct = floor((p.vdp_avg * 100) / vdp_cap)
+        local v_lbl = (v_start and "" or "~") .. string.format("%3dK/%dK (%2d%%)", floor(p.vdp_avg / 1000), floor(vdp_cap / 1000), v_pct)
+        local s_lbl = scp_rem and string.format("%dK/%dK", floor(p.scp_avg / 1000), floor(scp_cap / 1000)) or "0K"
         local st_3d = tostring(planets3d.get_3d_status()):sub(1, 7)
         vdp.fill_rect(cx + 8, cy + 8, 184, 50, pal.COL_BLACK, 2)
         vdp.draw_rect(cx + 8, cy + 8, 184, 50, pal.COL_SLATE_3, 2)
         vdp.draw_text(string.format("FPS:%2d  MEM:%dK", p.fps, p.mem_kb), cx + 13, cy + 12, 1, pal.COL_CYAN, 2)
-        vdp.draw_text(string.format("CPU:%3dK/600K (%2d%%)", floor(p.cyc_avg / 1000), pct), cx + 13, cy + 22, 1, pal.COL_VERDANT_3, 2)
+        vdp.draw_text(string.format("CPU:%3dK/%dK (%2d%%)", floor(p.cyc_avg / 1000), floor(cpu_cap / 1000), pct), cx + 13, cy + 22, 1, pal.COL_VERDANT_3, 2)
         vdp.draw_text("VDP:" .. v_lbl, cx + 13, cy + 32, 1, pal.COL_SILVER, 2)
         vdp.draw_text("SCP:" .. s_lbl .. "  3D:" .. st_3d, cx + 13, cy + 42, 1, pal.COL_GOLD, 2)
     end

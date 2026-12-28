@@ -667,7 +667,9 @@ Available in Olympus OS mode (binary-safe `read`/`write`/`append`). Enforces `Fs
 | `sys.uptime` / `tick` / `client_id` | `()` | `sim_time_ms: number` / `tick: int` / `client_id: int` |
 | `sys.time` | `()` | `epoch_secs: number, { year, month, day, hour, min, sec }` (UTC) |
 | `sys.exit` / `sys.reboot` | `([code = 0])` / `()` | `reboot` requires `Capability::ProcessSpawn` |
-| `sys.cycles_remaining` / `memory_used` / `memory_limit` / `gc` | `()` | `int` (`gc` runs full collection and returns new `memory_used`) |
+| `sys.cycles_remaining` / `vdp_cycles_remaining` / `scp_cycles_remaining` | `()` | `int` — remaining cycles in active CPU (`36 MHz`), VDP (`24 MHz`), or SCP (`15 MHz`) budget |
+| `sys.cycle_info` | `()` | `{ cpu_remaining, cpu_cap, cpu_total, vdp_remaining, vdp_cap, vdp_total, scp_remaining, scp_cap, scp_total }` |
+| `sys.memory_used` / `memory_limit` / `gc` | `()` | `int` (`gc` runs full collection and returns new `memory_used`) |
 | `sys.memory_info` | `()` | `{ heap_used, heap_peak, heap_limit, sysram_total, sysram_app_total, sysram_used }` |
 | `sys.unpack_sapp` / `sys.unpack_slib` | `(vfs_path, [section_name])` | `data: string` or `(nil, err)` (default: `manifest.entry_point` or `"/main.lua"`) |
 | `sys.pack_sapp` | `(src_path, [out_path], [opts])` | `(true, { path, bytes, sections, entry, title })` or `(nil, err)` (`opts`: `{ id, title, author, version, entry }`; default out: `user://apps/<stem>.sapp`) |
