@@ -188,27 +188,18 @@ function M.draw_frame(state, cx, cy, cw, ch)
             if used > p.cyc_peak then p.cyc_peak = used end
         end
     end
-    local ci = (sys and sys.cycle_info) and sys.cycle_info() or nil
-    local cpu_cap = (ci and ci.cpu_cap and ci.cpu_cap > 0) and ci.cpu_cap or 600000
-    local vdp_cap = (ci and ci.vdp_cap and ci.vdp_cap > 0) and ci.vdp_cap or 400000
-    local scp_cap = (ci and ci.scp_cap and ci.scp_cap > 0) and ci.scp_cap or 250000
+    local ci = sys.cycle_info()
+    local cpu_cap = ci.cpu_cap
+    local vdp_cap = ci.vdp_cap
+    local scp_cap = ci.scp_cap
 
-    if v_start and sys and sys.vdp_cycles_remaining then
-        local vused = v_start - sys.vdp_cycles_remaining()
-        if vused >= 0 then
-            p.vdp_avg = (p.vdp_avg == 0) and vused or floor(p.vdp_avg * 0.85 + vused * 0.15)
-        end
-    else
-        -- Estimate VDP cycles from Plane 1 clear + Plane 2 clear + 3D tris/bodies
-        local v_est = 4000 + floor((p1_w * p1_h) / 4) + floor((cw * view_h) / 4) + oc * 420 + cc * 9200
-        p.vdp_avg = (p.vdp_avg == 0) and v_est or floor(p.vdp_avg * 0.85 + v_est * 0.15)
+    local vused = v_start - sys.vdp_cycles_remaining()
+    if vused >= 0 then
+        p.vdp_avg = (p.vdp_avg == 0) and vused or floor(p.vdp_avg * 0.85 + vused * 0.15)
     end
-    local scp_rem = (ci and ci.scp_remaining) or ((sys and sys.scp_cycles_remaining) and sys.scp_cycles_remaining() or nil)
-    if scp_rem then
-        local sused = max(0, scp_cap - scp_rem)
-        p.scp_avg = (p.scp_avg == 0) and sused or floor(p.scp_avg * 0.85 + sused * 0.15)
-    end
-    if sys and sys.uptime then
+    local sused = max(0, scp_cap - ci.scp_remaining)
+    p.scp_avg = (p.scp_avg == 0) and sused or floor(p.scp_avg * 0.85 + sused * 0.15)
+    if sys.uptime then
         local now_ms = sys.uptime()
         if p.last_ms == 0 then p.last_ms = now_ms end
         p.frames = p.frames + 1
@@ -218,12 +209,12 @@ function M.draw_frame(state, cx, cy, cw, ch)
             p.frames, p.last_ms, p.cyc_peak = 0, now_ms, p.cyc_last
         end
     end
-    if sys and sys.memory_used then p.mem_kb = floor(sys.memory_used() / 1024) end
+    if sys.memory_used then p.mem_kb = floor(sys.memory_used() / 1024) end
     if state.show_perf then
         local pct = floor((p.cyc_avg * 100) / cpu_cap)
         local v_pct = floor((p.vdp_avg * 100) / vdp_cap)
-        local v_lbl = (v_start and "" or "~") .. string.format("%3dK/%dK (%2d%%)", floor(p.vdp_avg / 1000), floor(vdp_cap / 1000), v_pct)
-        local s_lbl = scp_rem and string.format("%dK/%dK", floor(p.scp_avg / 1000), floor(scp_cap / 1000)) or "0K"
+        local v_lbl = string.format("%3dK/%dK (%2d%%)", floor(p.vdp_avg / 1000), floor(vdp_cap / 1000), v_pct)
+        local s_lbl = string.format("%dK/%dK", floor(p.scp_avg / 1000), floor(scp_cap / 1000))
         local st_3d = tostring(planets3d.get_3d_status()):sub(1, 7)
         vdp.fill_rect(cx + 8, cy + 8, 184, 50, pal.COL_BLACK, 2)
         vdp.draw_rect(cx + 8, cy + 8, 184, 50, pal.COL_SLATE_3, 2)
