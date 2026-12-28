@@ -169,7 +169,7 @@ If no positional `<path>` is provided, `sc32` auto-searches `sanctum.scart`, `..
 | `HOOK_INSTRUCTION_STEP` | `sc32-script::metering` | `500` instructions | `LUA_MASKCOUNT` hook cadence |
 | Max catch-up ticks / frame | `hw::clock` | `5` ticks | Spiral-of-death accumulator clamp (`sim_step * 5`) |
 
-- **Presentation Isolation:** `LuaVm::render(alpha)` saves `(cycle_budget, budget_exceeded, total_cycles_consumed, vdp_budget, total_vdp_cycles_consumed)`, runs `sc32_render(alpha)` with a fresh `RENDER_CYCLE_BUDGET = 600,000` (CPU) and `VDP_CYCLES_PER_TICK = 400,000` (VDP), and restores the saved simulation budgets afterward.
+- **Presentation Isolation:** `LuaVm::render(alpha)` saves `(cycle_budget, carryover_cap, budget_exceeded, total_cycles_consumed, vdp_budget, vdp_carryover_cap, total_vdp_cycles_consumed)`, runs `sc32_render(alpha)` with `RENDER_CYCLE_BUDGET = 600,000` (CPU) and `VDP_CYCLES_PER_TICK = 400,000` (VDP) as both the remaining budget and `sys.cycle_info()` cap, and restores the saved simulation budgets afterward.
 - **3-Domain Cycle Metering:**
   - **CPU (`36 MHz`):** The Lua VM hook deducts `500` cycles every `500` VM instructions, and `memory.read_block`/`write_block`/`copy` charge `4 + len / 4` CPU cycles.
   - **Spectra-VDP (`24 MHz`):** All `vdp.*` drawing/palette/3D calls and `media.render` video blits charge `charge_vdp_cycles` against the independent `24 MHz` VDP budget (`400,000` cycles/frame) — never consuming the `36 MHz` CPU budget.
