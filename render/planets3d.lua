@@ -486,6 +486,7 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
     end
     local r_in2, r_out2 = (rad * 1.30) * (rad * 1.30), (rad * 2.08) * (rad * 2.08)
 
+    local inv_rad = 1.0 / max(1e-5, rad)
     for j = 0, lat_segs do
         local v = j / lat_segs
         local lat = (v - 0.5) * pi
@@ -500,10 +501,16 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
             local wx = (u_x * clon + v_x * slon) * r_lat + ax_s
             local wy = (u_y * clon + v_y * slon) * r_lat + ay_s
             local wz = (u_z * clon + v_z * slon) * r_lat + az_s
-            SP_X[idx] = bcx + (wx * rrx + wy * rry + wz * rrz)
-            SP_Y[idx] = bcy - (wx * uux + wy * uuy + wz * uuz)
-            SP_Z[idx] = bcz + (wx * ffx + wy * ffy + wz * ffz)
+            local lx = wx * rrx + wy * rry + wz * rrz
+            local ly = -(wx * uux + wy * uuy + wz * uuz)
+            local lz = wx * ffx + wy * ffy + wz * ffz
+            SP_X[idx] = bcx + lx
+            SP_Y[idx] = bcy + ly
+            SP_Z[idx] = bcz + lz
             SP_U[idx], SP_V[idx] = u, v
+            if skip_tri_shadow then
+                SP_L[idx] = (lx * slx + ly * sly + lz * slz) * inv_rad
+            end
             idx = idx + 1
         end
     end
@@ -520,10 +527,6 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
         local nz = e1x * e2y - e1y * e2x
         local n_dot_v = nx * x0 + ny * y0 + nz * z0
         if n_dot_v < 0 then
-            local nl = sqrt(nx * nx + ny * ny + nz * nz)
-            local inv_nl = (nl > 1e-5) and (1.0 / nl) or 0.0
-            local nnx, nny, nnz = nx * inv_nl, ny * inv_nl, nz * inv_nl
-            local mx, my, mz = (x0 + x1 + x2) * 0.3333, (y0 + y1 + y2) * 0.3333, (z0 + z1 + z2) * 0.3333
             if self_lit then
                 emit_tri_tex_clipped(
                     x0, y0, z0, SP_U[ia], SP_V[ia],
@@ -532,13 +535,27 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                     tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex
                 )
             elseif skip_tri_shadow then
-                emit_tri_tex_clipped(
-                    x0, y0, z0, SP_U[ia], SP_V[ia],
-                    x1, y1, z1, SP_U[ib], SP_V[ib],
-                    x2, y2, z2, SP_U[ic], SP_V[ic],
-                    tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex
-                )
+                if SP_L[ia] <= -0.32 and SP_L[ib] <= -0.32 and SP_L[ic] <= -0.32 and z0 >= 1.0 and z1 >= 1.0 and z2 >= 1.0 then
+                    local sx0, sy0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal
+                    local sx1, sy1 = cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal
+                    local sx2, sy2 = cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal
+                    if not ((sx0 < VP_X0 and sx1 < VP_X0 and sx2 < VP_X0) or (sx0 > VP_X1 and sx1 > VP_X1 and sx2 > VP_X1) or
+                            (sy0 < VP_Y0 and sy1 < VP_Y0 and sy2 < VP_Y0) or (sy0 > VP_Y1 and sy1 > VP_Y1 and sy2 > VP_Y1)) then
+                        draw_tri(sx0, sy0, z_map(z0), sx1, sy1, z_map(z1), sx2, sy2, z_map(z2), pal.COL_VOID, 0, 2, 15, false)
+                    end
+                else
+                    emit_tri_tex_clipped(
+                        x0, y0, z0, SP_U[ia], SP_V[ia],
+                        x1, y1, z1, SP_U[ib], SP_V[ib],
+                        x2, y2, z2, SP_U[ic], SP_V[ic],
+                        tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex
+                    )
+                end
             else
+                local nl = sqrt(nx * nx + ny * ny + nz * nz)
+                local inv_nl = (nl > 1e-5) and (1.0 / nl) or 0.0
+                local nnx, nny, nnz = nx * inv_nl, ny * inv_nl, nz * inv_nl
+                local mx, my, mz = (x0 + x1 + x2) * 0.3333, (y0 + y1 + y2) * 0.3333, (z0 + z1 + z2) * 0.3333
                 local band, sh_op = lighting.planet_face_shade(
                     mx - bcx, my - bcy, mz - bcz, nnx, nny, nnz, slx, sly, slz,
                     b.has_ring, rnx, rny, rnz, r_in2, r_out2,
@@ -667,12 +684,12 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
             local drew_3d = false
             if pl_tex then
                 local lon_s, lat_s
-                if r_raw >= 90.0 then
-                    lon_s, lat_s = 24, 14
+                if r_raw >= 150.0 then
+                    lon_s, lat_s = 22, 13
                 elseif r_raw >= 45.0 then
-                    lon_s, lat_s = 20, 12
+                    lon_s, lat_s = 18, 11
                 elseif r_raw >= 16.0 then
-                    lon_s, lat_s = 16, 10
+                    lon_s, lat_s = 14, 8
                 elseif r_raw >= 6.0 then
                     lon_s, lat_s = 10, 6
                 else
