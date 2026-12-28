@@ -15,6 +15,9 @@ function M.complete_dock(state, st)
     state.phase = "DOCKED"
     state.docked_station = st
     state.autodock = nil
+    state.orbit_assist = nil
+    state.cruise_assist = false
+    state.throttle = 0
     state.dock_tab = 1
     state.dock_cursor = 1
     state.shield = economy.get_max_shield(state)
@@ -49,6 +52,8 @@ function M.try_dock(state)
                 state.cur_speed = math.min(state.max_speed or M.MAX_SUB_SPEED, 28.0)
                 state.speed = state.cur_speed
             end
+            state.orbit_assist = nil
+            state.cruise_assist = false
             state.autodock = { station = st, stage = "APPROACH", timer = 0 }
             state.msg = "AUTODOCK ENGAGED: CLEARANCE GRANTED"
             state.msg_t = 2.0
@@ -76,6 +81,8 @@ function M.try_dock(state)
             state.cur_speed = math.min(state.max_speed or M.MAX_SUB_SPEED, 32.0)
             state.speed = state.cur_speed
         end
+        state.orbit_assist = nil
+        state.cruise_assist = false
         local port = pl.ports[1]
         state.autodock = { planet = pl, port = port, stage = "DESCENT", timer = 0 }
         state.msg = "PLANETARY AUTODOCK: DESCENT CLEARANCE"

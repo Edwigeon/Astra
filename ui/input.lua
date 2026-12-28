@@ -125,6 +125,9 @@ function M.handle_key(state, win, key, is_special, on_quit)
         state.drawer_right = not state.drawer_right; sfx.play_sfx(state, "ui_click")
     elseif bind_match(binds, "all_stop", nk) then
         if state.supercruise then sim.toggle_supercruise(state) end
+        state.cruise_assist = false
+        state.orbit_assist = nil
+        state.autodock = nil
         state.throttle, state.flight_assist = 0.0, true
         state.msg, state.msg_t = "ALL STOP - FA:ON ZERO THROTTLE", 1.2
     elseif bind_match(binds, "flight_assist", nk) and state.phase == "PLAY" then

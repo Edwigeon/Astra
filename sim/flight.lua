@@ -46,7 +46,13 @@ function M.adjust_throttle(state, delta)
     if state.supercruise then
         state.sc_throttle = math.max(0.10, math.min(1.0, (state.sc_throttle or 0.85) + delta))
     else
-        state.throttle = math.max(-0.35, math.min(1.0, (state.throttle or 0.0) + delta))
+        local prev = state.throttle or 0.0
+        local nxt = prev + delta
+        if (prev > 0.01 and nxt <= 0.0) or (prev < -0.01 and nxt >= 0.0) then
+            state.throttle = 0.0
+        else
+            state.throttle = math.max(-0.35, math.min(1.0, nxt))
+        end
     end
 end
 
@@ -210,7 +216,23 @@ function M.step_sim(state, dt)
         state.vy = state.fy * cur_spd + state.ry * (dstrafe * 12.0)
         state.vz = state.fz * cur_spd + state.rz * (dstrafe * 12.0)
     else
-        state.throttle = math.max(-0.35, math.min(1.0, (state.throttle or 0.0) + dthrot * 0.70 * dt))
+        if state._zero_detent_t and state._zero_detent_t > 0 then
+            state._zero_detent_t = math.max(0, state._zero_detent_t - dt)
+        end
+        local prev_t = state.throttle or 0.0
+        if dthrot ~= 0 then
+            local nxt_t = prev_t + dthrot * 0.70 * dt
+            if (prev_t > 0.01 and nxt_t <= 0.0) or (prev_t < -0.01 and nxt_t >= 0.0) then
+                state.throttle = 0.0
+                state._zero_detent_t = 0.35
+            elseif (state._zero_detent_t or 0) > 0 and math.abs(prev_t) < 0.01 then
+                state.throttle = 0.0
+            else
+                state.throttle = math.max(-0.35, math.min(1.0, nxt_t))
+            end
+        elseif math.abs(prev_t) < 0.015 then
+            state.throttle = 0.0
+        end
         local eff_throttle = state.throttle
         -- Sublight Cruise Assist: actively manage throttle from 100% cruise to 0% standoff
         if state.cruise_assist and nav_tgt and dthrot == 0 then
@@ -244,12 +266,17 @@ function M.step_sim(state, dt)
             local dvx, dvy, dvz = tx_v - vx, ty_v - vy, tz_v - vz
             local dv_len = math.sqrt(dvx * dvx + dvy * dvy + dvz * dvz)
             local max_dv = ((dthrot ~= 0) and sub_main or sub_assist) * dt
-            if dv_len > max_dv and dv_len > 1e-5 then
-                local sc = max_dv / dv_len
-                dvx, dvy, dvz = dvx * sc, dvy * sc, dvz * sc
+            if math.abs(eff_throttle) < 0.015 and dstrafe == 0 and dv_len <= max_dv * 2.5 then
+                vx, vy, vz = 0, 0, 0
+                state.accel_rate = 0
+            else
+                if dv_len > max_dv and dv_len > 1e-5 then
+                    local sc = max_dv / dv_len
+                    dvx, dvy, dvz = dvx * sc, dvy * sc, dvz * sc
+                end
+                vx, vy, vz = vx + dvx, vy + dvy, vz + dvz
+                state.accel_rate = (dvx * state.fx + dvy * state.fy + dvz * state.fz) / dt
             end
-            vx, vy, vz = vx + dvx, vy + dvy, vz + dvz
-            state.accel_rate = (dvx * state.fx + dvy * state.fy + dvz * state.fz) / dt
         else
             local ax = (state.fx * (dthrot * sub_main) + state.rx * (dstrafe * SUB_STRAFE_ACCEL))
             local ay = (state.fy * (dthrot * sub_main) + state.ry * (dstrafe * SUB_STRAFE_ACCEL))
@@ -265,6 +292,10 @@ function M.step_sim(state, dt)
         end
         state.vx, state.vy, state.vz = vx, vy, vz
         cur_spd = math.sqrt(vx * vx + vy * vy + vz * vz)
+        if cur_spd < 0.05 and math.abs(eff_throttle) < 0.015 and dstrafe == 0 then
+            state.vx, state.vy, state.vz = 0, 0, 0
+            cur_spd = 0
+        end
         state.cur_speed, state.speed = cur_spd, cur_spd
     end
 
