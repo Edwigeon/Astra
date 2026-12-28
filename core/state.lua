@@ -111,6 +111,7 @@ function M.new()
         perf = {
             fps = 60, frames = 0, last_ms = 0,
             cyc_last = 0, cyc_avg = 0, cyc_peak = 0, mem_kb = 0,
+            vdp_avg = 0, scp_avg = 0,
         },
     }
 

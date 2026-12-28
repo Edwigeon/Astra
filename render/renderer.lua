@@ -20,6 +20,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
     if cw < 32 or ch < 32 then return end
     local sys, vdp = _G.sys, _G.vdp
     local c_start = (sys and sys.cycles_remaining) and sys.cycles_remaining() or nil
+    local v_start = (sys and sys.vdp_cycles_remaining) and sys.vdp_cycles_remaining() or nil
 
     local dash_h = max(64, min(84, floor(ch * 0.25)))
     local view_h = ch - dash_h
@@ -187,6 +188,22 @@ function M.draw_frame(state, cx, cy, cw, ch)
             if used > p.cyc_peak then p.cyc_peak = used end
         end
     end
+    if v_start and sys and sys.vdp_cycles_remaining then
+        local vused = v_start - sys.vdp_cycles_remaining()
+        if vused >= 0 then
+            p.vdp_avg = (p.vdp_avg == 0) and vused or floor(p.vdp_avg * 0.85 + vused * 0.15)
+        end
+    else
+        -- Estimate VDP cycles from Plane 1 clear + Plane 2 clear + 3D tris/bodies
+        local v_est = 4000 + floor((p1_w * p1_h) / 4) + floor((cw * view_h) / 4) + oc * 420 + cc * 9200
+        p.vdp_avg = (p.vdp_avg == 0) and v_est or floor(p.vdp_avg * 0.85 + v_est * 0.15)
+    end
+    if sys and sys.scp_cycles_remaining then
+        local sused = 250000 - sys.scp_cycles_remaining()
+        if sused >= 0 then
+            p.scp_avg = (p.scp_avg == 0) and sused or floor(p.scp_avg * 0.85 + sused * 0.15)
+        end
+    end
     if sys and sys.uptime then
         local now_ms = sys.uptime()
         if p.last_ms == 0 then p.last_ms = now_ms end
@@ -200,11 +217,15 @@ function M.draw_frame(state, cx, cy, cw, ch)
     if sys and sys.memory_used then p.mem_kb = floor(sys.memory_used() / 1024) end
     if state.show_perf then
         local pct = floor((p.cyc_avg * 100) / 600000)
-        vdp.fill_rect(cx + 10, cy + 10, 152, 36, pal.COL_BLACK, 2)
-        vdp.draw_rect(cx + 10, cy + 10, 152, 36, pal.COL_SLATE_3, 2)
+        local v_pct = floor((p.vdp_avg * 100) / 400000)
+        local v_lbl = (v_start and "" or "~") .. string.format("%dK/400K(%d%%)", floor(p.vdp_avg / 1000), v_pct)
+        local s_lbl = (sys and sys.scp_cycles_remaining) and string.format("%dK/250K", floor(p.scp_avg / 1000)) or "0K/250K"
+        vdp.fill_rect(cx + 10, cy + 10, 168, 46, pal.COL_BLACK, 2)
+        vdp.draw_rect(cx + 10, cy + 10, 168, 46, pal.COL_SLATE_3, 2)
         vdp.draw_text(string.format("FPS:%2d  MEM:%dK", p.fps, p.mem_kb), cx + 14, cy + 13, 1, pal.COL_CYAN, 2)
-        vdp.draw_text(string.format("RND:%3dK/600K(%2d%%)", floor(p.cyc_avg / 1000), pct), cx + 14, cy + 24, 1, pal.COL_VERDANT_3, 2)
-        vdp.draw_text("3D:" .. tostring(planets3d.get_3d_status()), cx + 14, cy + 35, 1, pal.COL_GOLD, 2)
+        vdp.draw_text(string.format("CPU:%3dK/600K(%2d%%)", floor(p.cyc_avg / 1000), pct), cx + 14, cy + 23, 1, pal.COL_VERDANT_3, 2)
+        vdp.draw_text("VDP:" .. v_lbl .. " SCP:" .. s_lbl, cx + 14, cy + 33, 1, pal.COL_SILVER, 2)
+        vdp.draw_text("3D:" .. tostring(planets3d.get_3d_status()), cx + 14, cy + 43, 1, pal.COL_GOLD, 2)
     end
 end
 

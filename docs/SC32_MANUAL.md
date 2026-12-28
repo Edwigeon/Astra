@@ -52,7 +52,7 @@
 
 ## 1. System Overview & Architecture
 
-The **Saturnus Cosmos (SC-32)** is a fixed-specification 32-bit virtual workstation and game console implemented across 11 Rust workspace crates (`sc32-core`, `sc32-vdp`, `sc32-apu`, `sc32-input`, `sc32-fs`, `sc32-services`, `sc32-app`, `sc32-term`, `sc32-net`, `sc32-scart`, `sc32-script`) executing guest software inside a metered, sandboxed **Lua 5.4.6** virtual machine.
+The **Saturnus Cosmos (SC-32)** is a fixed-specification 32-bit virtual workstation and game console implemented across 11 Rust workspace crates (`sc32-core`, `sc32-vdp`, `sc32-apu`, `sc32-input`, `sc32-fs`, `sc32-services`, `sc32-app`, `sc32-term`, `sc32-net`, `sc32-scart`, `sc32-script`) executing guest software inside a metered, sandboxed **Lua 5.4.6** virtual machine. The compiled `sc32` host executable embeds the Lua 5.4.6 runtime, all hardware emulators, and all 65 `rom://` firmware/OS assets, while optional host bridges (`web.*`, `git.*`, `media.*` transcoding) invoke host-installed `chromium`/`edge`, `git`, and `ffmpeg` binaries when available.
 
 ```
 +-----------------------------------------------------------------------------------+
@@ -133,7 +133,7 @@ If no positional `<path>` is provided, `sc32` auto-searches `sanctum.scart`, `..
 ### 1.4 Firmware, 5-Stage POST, BIOS Setup & Kernel Panic (RSOD)
 
 - **Boot Entry & 5-Stage Progressive POST:** `HostRuntime` enters `PostChecking` at Stage `0` (advancing substeps every `4` ticks unless `quick_boot = true`):
-  - **Stage 0 — SysRAM (16 substeps):** Verifies `lua_heap_ceiling <= 8 MiB` (`LUA_HEAP_MAX_CEILING`) and `lua_heap_ceiling + 24 MiB <= 32 MiB`, then pattern-tests 16 × `2 MiB` banks (`0xAA`, `0x55`, address hash, zero-clear).
+  - **Stage 0 — SysRAM (16 substeps):** Verifies the **Cartridge Mode** POST ceiling (`BiosConfig::lua_heap_ceiling <= 8 MiB` (`LUA_HEAP_MAX_CEILING`, default `4 MiB`) and `lua_heap_ceiling + 24 MiB <= 32 MiB`), then pattern-tests 16 × `2 MiB` banks (`0xAA`, `0x55`, address hash, zero-clear). *(Olympus OS Mode allocates its `30 MiB` workstation Lua heap post-boot inside `start_operating_system()` rather than via `BiosConfig`.)*
   - **Stage 1 — Spectra-VDP VRAM (8 substeps):** Probes Planes 1/2/3, verifies resident tile bank, builds `PaletteRemapLut`, verifies `720 × 432 × 4` presentation buffer.
   - **Stage 2 — Lanthorn-PSG APU (3+ substeps):** Skipped (`STANDBY`) in `--headless`; otherwise waits up to `180` ticks for boot chime decay and runs `apu.self_test()`.
   - **Stage 3 — Cartridge Slot (2–3 substeps):** Polls slot, parses header/manifest, and runs `cart.verify_integrity()` if inserted.
@@ -155,7 +155,9 @@ If no positional `<path>` is provided, `sc32` auto-searches `sanctum.scart`, `..
 
 | Constant | Module | Exact Value | Notes |
 | :--- | :--- | :--- | :--- |
-| `MASTER_CLOCK_HZ` | `hw::clock`, `metering` | `36,000,000 Hz` (`36 MHz`) | Master virtual clock |
+| `MASTER_CLOCK_HZ` | `hw::clock`, `metering` | `36,000,000 Hz` (`36 MHz`) | Master CPU virtual clock |
+| `VDP_CLOCK_HZ` / `VDP_CYCLES_PER_TICK` | `sc32-script::metering` | `24,000,000 Hz` / `400,000` | Spectra-VDP 24 MHz co-processor (`800,000` carryover, `1,600,000` init) |
+| `SCP_CLOCK_HZ` / `SCP_CYCLES_PER_TICK` | `sc32-script::metering` | `15,000,000 Hz` / `250,000` | Spatial Co-Processor 15 MHz (`500,000` carryover, `1,000,000` init) |
 | `DEFAULT_GUEST_TICK_HZ` / `SIMULATION_HZ` | `hw::clock` | `60 Hz` | Simulation tick rate (`sc32_tick`) |
 | `SIM_STEP` / `WATCHDOG_HARD_CLAMP` | `hw::clock` | `16,667 µs` | Hard tick clamp (`1/60 s`) |
 | `WATCHDOG_SOFT_WARN` | `hw::clock` | `14 ms` | Soft watchdog warning threshold |
@@ -167,8 +169,11 @@ If no positional `<path>` is provided, `sc32` auto-searches `sanctum.scart`, `..
 | `HOOK_INSTRUCTION_STEP` | `sc32-script::metering` | `500` instructions | `LUA_MASKCOUNT` hook cadence |
 | Max catch-up ticks / frame | `hw::clock` | `5` ticks | Spiral-of-death accumulator clamp (`sim_step * 5`) |
 
-- **Presentation Isolation:** `LuaVm::render(alpha)` saves `(cycle_budget, budget_exceeded, total_cycles_consumed)`, runs `sc32_render(alpha)` with a fresh `RENDER_CYCLE_BUDGET = 600,000`, and restores the saved simulation budget afterward.
-- **Unified Cycle Metering:** The Lua VM hook deducts `500` cycles every `500` VM instructions. Exhaustion raises a Lua error (`"SC-32 Virtual Cycle Budget Exhausted ..."`). Native API calls charge cycles deterministically via `charge_native_cycles`:
+- **Presentation Isolation:** `LuaVm::render(alpha)` saves `(cycle_budget, budget_exceeded, total_cycles_consumed, vdp_budget, total_vdp_cycles_consumed)`, runs `sc32_render(alpha)` with a fresh `RENDER_CYCLE_BUDGET = 600,000` (CPU) and `VDP_CYCLES_PER_TICK = 400,000` (VDP), and restores the saved simulation budgets afterward.
+- **3-Domain Cycle Metering:**
+  - **CPU (`36 MHz`):** The Lua VM hook deducts `500` cycles every `500` VM instructions, and `memory.read_block`/`write_block`/`copy` charge `4 + len / 4` CPU cycles.
+  - **Spectra-VDP (`24 MHz`):** All `vdp.*` drawing/palette/3D calls and `media.render` video blits charge `charge_vdp_cycles` against the independent `24 MHz` VDP budget (`400,000` cycles/frame) — never consuming the `36 MHz` CPU budget.
+  - **SCP (`15 MHz`):** `entity.find_in_radius` and `entity.find_in_rect` charge `charge_scp_cycles` (`16` cycles) against the independent `15 MHz` SCP budget (`250,000` cycles/tick).
 
 | Native API Function(s) | Exact Cycle Cost Formula |
 | :--- | :--- |
@@ -207,10 +212,10 @@ If no positional `<path>` is provided, `sc32` auto-searches `sanctum.scart`, `..
 Unmapped gaps (`0x02C0_0000..0x02FF_FFFF` and `0x0640_0000..0xFEFF_FFFF`) fault with `MemoryFault::UnmappedAddress`.
 
 #### VRAM Bus Sub-Regions (`0x0200_0000 .. 0x02BF_FFFF`)
-- `0x0200_0000` (`34,560 B`): `VRAM_PLANE1_FRONT` | `0x0200_8700` (`34,560 B`): `VRAM_PLANE1_BACK`
-- `0x0201_0000` (`311,040 B`): `VRAM_PLANE2_INDICES` | `0x0205_BF40` (`38,880 B`): `VRAM_PLANE2_MASK`
-- `0x0207_0000` (`311,040 B`): `VRAM_PLANE3_INDICES` | `0x020B_BF40` (`38,880 B`): `VRAM_PLANE3_MASK`
-- `0x020D_0000` (`1,048,576 B` = `1 MiB`): `VRAM_TILE_BANK` (bus dispatch addresses `tile_id = off / 256, pixel = off % 256`)
+- `0x0200_0000` (`34,560 B`): `VRAM_PLANE1_FRONT` | `0x0200_8700` (`34,560 B`): `VRAM_PLANE1_BACK` (ends `0x0201_0DFF`)
+- `0x0202_0000` (`311,040 B`): `VRAM_PLANE2_INDICES` | `0x0206_BF40` (`38,880 B`): `VRAM_PLANE2_MASK` (ends `0x0207_571F`)
+- `0x0208_0000` (`311,040 B`): `VRAM_PLANE3_INDICES` | `0x020C_BF40` (`38,880 B`): `VRAM_PLANE3_MASK` (ends `0x020D_571F`)
+- `0x020E_0000` (`1,048,576 B` = `1 MiB`): `VRAM_TILE_BANK` (ends `0x021D_FFFF`; bus dispatch addresses `tile_id = off / 256, pixel = off % 256`)
 
 #### Hardware MMIO Registers (`0x0300_0000`, `256 B` per subsystem)
 
@@ -229,8 +234,8 @@ Unmapped gaps (`0x02C0_0000..0x02FF_FFFF` and `0x0640_0000..0xFEFF_FFFF`) fault 
 - **Endianness & Alignment:** Little-endian. `Byte` (1 B) unaligned; `HalfWord` (2 B) requires `addr & 1 == 0`; `Word` (4 B) requires `addr & 3 == 0`. Fault check order: `MisalignedAccess` → `UnmappedAddress` → `ReadOnlyViolation` → `PrivilegeViolation`.
 - **Lua `memory.*` Bridge:** Scoped strictly to Application Working SysRAM (`0x0020_0000 .. 0x01FF_FFFF`). `memory.allocate(size)` uses a 4-byte-aligned bump allocator (`(size + 3) & !3`); `memory.free(handle)` marks the record inactive (double-free errors; bump pointer is not compacted).
 - **Lua Heap Ceilings & GC:** Enforced by custom C allocator (`sc32_lua_alloc`, triggering `LUA_ERRMEM` on breach) with Lua 5.4 Generational GC (`minormul = 15`, `majormul = 25`):
-  - **Cartridge VM:** `4 MiB` (`DEFAULT_LUA_HEAP_LIMIT = 4,194,304 B`)
-  - **Olympus OS VM:** `30 MiB` (`OS_HEAP_LIMIT = 31,457,280 B`)
+  - **Cartridge Mode VM:** `4 MiB` (`DEFAULT_LUA_HEAP_LIMIT = 4,194,304 B`; validated during POST Stage 0 up to `8 MiB`)
+  - **Olympus OS Workstation VM:** `30 MiB` (`OS_HEAP_LIMIT = 31,457,280 B`; allocated post-boot by `start_operating_system()` rather than the Cartridge POST check)
   - **Isolated Child VM (`proc.spawn`):** default `2 MiB` (minimum `256 KiB`)
 
 ### 2.3 Spatial Streaming Co-Processor (SCP) & Generational Entity Table
@@ -319,8 +324,8 @@ Each presented frame runs `VdpMemory::swap_all()` (copying `Plane 1 back → fro
 - **Perspective & UVs:** `draw_tri_tex` / `draw_quad_tex` interpolate `1/z`, `u/z`, `v/z` at pixel centers `(px + 0.5, py + 0.5)`. UV `(0, 0)` is top-left, `(1, 1)` is bottom-right. 1-bit texture mask bits of `0` discard the pixel without updating the Z-buffer.
 - **Depth Fog:** When `z_end > z_start` and `z > z_start`, computes `t = clamp((z - z_start)/(z_end - z_start), 0, 1)` and attenuates `shade_band` by `round(t * band)` down toward Band `0` (`88`, pitch black).
 - **`project_verts` Transform:** Takes a 1-based 16-element **row-major** `mat4` (affine top 3 rows `m[1..12]` applied; row 4 ignored) and flat `{x, y, z, ...}` array; projects `cz >= near_z` to `sx = half_w + cx * (focal / cz)`, `sy = half_h - cy * (focal / cz)` (vertices with `cz < near_z` emit `sx = 0, sy = 0, cz`).
-- **Important Rasterizer Implementation Notes:**
-  - **Use Plane 1 (`plane = 1`) for live 3D rendering:** `api/vdp/raster3d.rs` currently writes `plane != 1` directly into `plane2_detail.front`, which is overwritten by `plane2_detail.back` during `VdpMemory::swap_all()` before scanout. Plane 1 writes to `plane1_world.back`, which swaps cleanly to `front` on scanout.
+- **Important Rasterizer Plane & Opacity Rules:**
+  - **Plane Selection (`plane = 1` or `2`):** Only Plane 1 (`240×144`) and Plane 2 (`720×432`, rendered to `plane2_detail.back` and swapped to `front` on scanout) have 16-bit Z-buffers. Plane 3 has **no** Z-buffer — if `plane` is omitted while `vdp.get_target_plane()` is `3` (the default), 3D calls route to **Plane 2** (`back`). Always pass `plane = 1` or `2` explicitly when mixing 3D and UI.
   - **Opacity on 3D primitives:** Keep `opacity = 15` for solid 3D geometry (the 3D surface plotter compares `BayerDither::sample_offset` `[-0.5, +0.4375]` against `opacity / 15.0`, so `opacity >= 8` renders 100% solid and `opacity == 0` still plots 50% of pixels).
 
 ### 2.5 Lanthorn-PSG Audio Processing Unit (APU)
@@ -372,7 +377,7 @@ Little-endian archive up to **`32 MiB`** total (`MAX_SECTION_COUNT = 4,096`, `MA
 - **Section Payloads (`0x168..`):** Canonical ASCII-sorted normalized paths (leading `/`, no `..`, no duplicates).
 - **Section Directory Entry (`66 + path_len B`):** FourCC `section_type`, `flags: u16`, `compression: u16` (`0 = None`, `1 = Zstd` level 3; bomb guard rejects `decompressed_size > stored_size * 250` when `stored_size > 1024`), `file_offset: u64`, `stored_size: u64`, `decompressed_size: u64`, `section_hash: [u8; 32]` (SHA-256 of stored bytes), `path_len: u16`, UTF-8 `virtual_path`.
   - **FourCC Tags:** `BMET` (`BiosMeta` — up to `16 KiB`, includes `64×64` 4bpp RGB444 artwork), `LSRC` (Lua source), `LUAB` (Lua bytecode), `SPRT` (6bpp sprite sheet), `TILE` (tile bank), `MAPP` (map chunk), `LPSQ` (sequencer track), `SFXX` (SFX), `PALT` (palette), `FONT` (font), `DATA` (generic), or `Custom([u8; 4])`.
-- **Auth Record (`1,024 B` at `auth_offset`):** `magic = b"AUTH"`, `record_version = 0x0101`, `flags: u16`, `game_id` (`32 B`), `content_hash` (`32 B` SHA-256), `publisher_public_key` (`32 B` Ed25519), `publisher_signature` (`64 B` Ed25519 over the `104 B` canonical prefix), `856 B` reserved. *(Note: `Cartridge::verify_integrity()` verifies `SCAR` magic, per-section SHA-256, and Zstd bounds.)*
+- **Auth Record (`1,024 B` at `auth_offset`):** `magic = b"AUTH"`, `record_version = 0x0101`, `flags: u16`, `game_id` (`32 B`), `content_hash` (`32 B` SHA-256), `publisher_public_key` (`32 B` Ed25519), `publisher_signature` (`64 B` Ed25519 over the `104 B` canonical prefix), `856 B` reserved. *(Security note: `Cartridge::verify_integrity()` validates `SCAR` magic, per-section SHA-256 digests, and Zstd bounds for data integrity, but neither the BIOS boot loader nor `scart verify` cryptographically verifies `content_hash` or the Ed25519 `publisher_signature` — publisher authentication is currently reserved in the format.)*
 
 #### `.simg` Image & `.svid` Video Formats
 - **`.simg` (`16 B` header LE):** `b"SIMG"`, `version = 1`, `target_plane` (`1` or `2`), `width: u16`, `height: u16`, `flags` (`bit 0 = MASKED`, `bit 1 = ZSTD`), `5 B` reserved; payload is `indices[w*h]` + optional `mask[(w*h+7)/8]` (optionally Zstd-compressed).
@@ -455,7 +460,7 @@ Little-endian archive up to **`32 MiB`** total (`MAX_SECTION_COUNT = 4,096`, `MA
 
 - **`sc32-net`:**
   - **DNS:** Synchronous `net.resolve` with `300 s` TTL cache (`Capability::NetConnect`).
-  - **HTTP/HTTPS (`ureq`):** Async via `AsyncIoService`, default timeout `10,000 ms`, max `5` redirects, `16 MiB` response body cap (`MAX_HTTP_BODY_BYTES`), non-2xx responses return normally with `status`. Charset transcoding (UTF-8 / ISO-8859-1 / Windows-1252) exposed via `net.transcode`. *(Timeout note: `api/net.rs` computes `timeout_ticks = max(1, timeout_ms / 66)`, so at 60 Hz a `10000 ms` timeout expires after `151` ticks / `~2.52 s`.)*
+  - **HTTP/HTTPS (`ureq`):** Async via `AsyncIoService`, default timeout `10,000 ms` (`timeout_ticks = ceil(timeout_ms * 60 / 1000)` = `600` ticks at `60 Hz`), max `5` redirects, `16 MiB` response body cap (`MAX_HTTP_BODY_BYTES`), non-2xx responses return normally with `status`. Charset transcoding (UTF-8 / ISO-8859-1 / Windows-1252) exposed via `net.transcode`.
   - **UDP:** Non-blocking sockets (`4,096 B` receive buffer). Ephemeral bind (`*:0`) requires `NetConnect`; explicit ports require `NetListen`.
   - **TCP:** Implemented in Rust `sc32-net`, intentionally **not** exposed to Lua `net.*`.
 - **WebEngine (`web.*`):** Spawns a headless Chromium-family browser (`override_path` / `SC32_BROWSER_BIN` / Chrome, Edge, Brave, Chromium on `PATH` or standard OS install paths) over pure-Rust WebSocket Chrome DevTools Protocol (CDP). Streams JPEG screencasts (`quality: 82`, cached as `.simg` per `frame_seq`) and taps `AudioContext`/`HTMLMediaElement` audio via `ScriptProcessorNode` resampled to **`11,025 Hz` stereo `i16 LE` PCM** (`65,536 B` queue cap, `~1.48 s`). Requires `NetConnect` and 1 open handle.
@@ -590,6 +595,8 @@ Valid fit `mode` strings: `"fit"` (default for images), `"cover"`/`"fill"`/`"cro
 | `vdp.reset_presentation` | `()` | Resets opacities/fades/shake/transition/target plane `3` and clears Planes 2 & 3 (keeps camera) |
 
 #### Hardware 3D & Z-Buffer
+> **Plane Warning:** Only Plane `1` (`240×144`) and Plane `2` (`720×432`) have Z-buffers. Plane `3` has **no** Z-buffer; if `[plane]` is omitted while `vdp.get_target_plane()` is `3` (default), 3D calls route to Plane `2`'s back buffer. Pass `plane = 1` or `2` explicitly.
+
 | Function | Signature & Defaults | Returns / Notes |
 | :--- | :--- | :--- |
 | `vdp.clear_zbuffer` | `([plane])` | `1`, `2`, or `nil` (clears both to `65535`) |
@@ -597,10 +604,10 @@ Valid fit `mode` strings: `"fit"` (default for images), `"cover"`/`"fill"`/`"cro
 | `vdp.set_depth_fog` / `clear_depth_fog` | `([z_start = 10.0], [z_end = 200.0])` / `()` | `z_end <= z_start` disables fog |
 | `vdp.load_texture` | `(path)` | `tex_id: int (>=1)` or `(nil, err)` (requires VFS — Olympus OS mode) |
 | `vdp.free_texture` | `(tex_id)` | `bool` |
-| `vdp.draw_tri` | `(x0,y0,z0, x1,y1,z1, x2,y2,z2, pal_idx, [band=5], [plane], [opacity=15], [cull_ccw=false])` | `pal_idx: 0..143`, `band: 0..8`; use `plane = 1` for live scanout |
-| `vdp.draw_tri_tex` | `(x0,y0,z0,u0,v0, x1,y1,z1,u1,v1, x2,y2,z2,u2,v2, tex_id, [band=5], [plane], [opacity=15], [wrap_uv=false], [cull_ccw=false])` | Perspective-correct textured triangle with 1-bit mask cutout |
-| `vdp.draw_quad_tex` | `(x0,y0,z0, x1,y1,z1, x2,y2,z2, x3,y3,z3, tex_id, [band=5], [plane], [opacity=15], [wrap_uv=false], [cull_ccw=false])` | 2 triangles `(0,1,2)` & `(0,2,3)` with UVs `(0,0),(1,0),(1,1),(0,1)` |
-| `vdp.draw_line_z` | `(x0,y0,z0, x1,y1,z1, pal_idx, [band=5], [plane])` | Integer endpoints, float `z`, `1/z` depth-tested |
+| `vdp.draw_tri` | `(x0,y0,z0, x1,y1,z1, x2,y2,z2, pal_idx, [band=5], [plane], [opacity=15], [cull_ccw=false])` | `pal_idx: 0..143`, `band: 0..8`; pass `plane = 1` or `2` |
+| `vdp.draw_tri_tex` | `(x0,y0,z0,u0,v0, x1,y1,z1,u1,v1, x2,y2,z2,u2,v2, tex_id, [band=5], [plane], [opacity=15], [wrap_uv=false], [cull_ccw=false])` | Perspective-correct textured triangle with 1-bit mask cutout; pass `plane = 1` or `2` |
+| `vdp.draw_quad_tex` | `(x0,y0,z0, x1,y1,z1, x2,y2,z2, x3,y3,z3, tex_id, [band=5], [plane], [opacity=15], [wrap_uv=false], [cull_ccw=false])` | 2 triangles `(0,1,2)` & `(0,2,3)` with UVs `(0,0),(1,0),(1,1),(0,1)`; pass `plane = 1` or `2` |
+| `vdp.draw_line_z` | `(x0,y0,z0, x1,y1,z1, pal_idx, [band=5], [plane])` | Integer endpoints, float `z`, `1/z` depth-tested; pass `plane = 1` or `2` |
 | `vdp.project_verts` | `(mat4, verts_flat, [half_w=120], [half_h=72], [focal=160], [near_z=0.1])` | `{ sx0, sy0, cz0, ... }` (1-based flat table; `{}` if non-table input) |
 
 ### 4.3 `input` — Gamepad, Pointer & Modifiers
