@@ -93,12 +93,14 @@ function M.handle_key(state, win, key, is_special, on_quit)
         state._last_tap = state._last_tap or {}
         local dt_tap = now - (state._last_tap[k_field] or -10)
         state._last_tap[k_field] = now
-        if dt_tap < 0.45 then
-            state[k_field] = 0.28
-            state[lvl_field] = math.min(1.0, (state[lvl_field] or 0.42) + 0.30)
+        if dt_tap < 0.55 then
+            state[k_field] = 0.14
+            state[lvl_field] = math.min(1.0, (state[lvl_field] or 0.50) + 0.35)
+            return false
         else
-            state[k_field] = 0.16
-            state[lvl_field] = 0.42
+            state[k_field] = 0.32
+            state[lvl_field] = 0.50
+            return true
         end
     end
 
@@ -111,11 +113,9 @@ function M.handle_key(state, win, key, is_special, on_quit)
     elseif bind_match(binds, "strafe_left", nk) then trigger_hold("k_sl", "k_sl_lvl")
     elseif bind_match(binds, "strafe_right", nk) then trigger_hold("k_sr", "k_sr_lvl")
     elseif bind_match(binds, "throttle_up", nk) then
-        sim.adjust_throttle(state, 0.03)
-        trigger_hold("k_tu", "k_tu_lvl")
+        if trigger_hold("k_tu", "k_tu_lvl") then sim.adjust_throttle(state, 0.015) end
     elseif bind_match(binds, "throttle_down", nk) then
-        sim.adjust_throttle(state, -0.03)
-        trigger_hold("k_td", "k_td_lvl")
+        if trigger_hold("k_td", "k_td_lvl") then sim.adjust_throttle(state, -0.015) end
     elseif bind_match(binds, "fire", nk) then state.k_fire = ctrl.KEY_HOLD
     elseif bind_match(binds, "supercruise", nk) or (not is_special and nk == "b") then
         sim.toggle_supercruise(state)
@@ -283,10 +283,21 @@ function M.update_mouse_flight(state, cx, cy, cw, ch)
 end
 
 function M.poll_gamepad(state)
-    local is_desktop = (_G.desktop and _G.desktop.running)
-    if is_desktop and not (state.settings and state.settings.gamepad) then return end
     local input = _G.input
     if not input or not input.button_down then return end
+    local is_desktop = (_G.desktop and _G.desktop.running)
+    local gp_on = (not is_desktop) or (state.settings and state.settings.gamepad)
+
+    if state.phase == "PLAY" and not state.map_open and not state.help_open then
+        local binds = (state.settings and state.settings.binds) or ctrl.DEFAULT_BINDS
+        if binds.pitch_up == "up" and input.button_down("UP") then state.k_pu, state.k_pu_lvl = 0.04, 1.0 end
+        if binds.pitch_down == "down" and input.button_down("DOWN") then state.k_pd, state.k_pd_lvl = 0.04, 1.0 end
+        if binds.yaw_left == "left" and input.button_down("LEFT") then state.k_yl, state.k_yl_lvl = 0.04, 1.0 end
+        if binds.yaw_right == "right" and input.button_down("RIGHT") then state.k_yr, state.k_yr_lvl = 0.04, 1.0 end
+        if binds.fire == "space" and input.button_down("A") then state.k_fire = 0.04 end
+    end
+
+    if not gp_on then return end
     if input.button_pressed and input.button_pressed("START") then
         state.help_open = not state.help_open
         if state.help_open then state.menu_sub, state.menu_cursor = nil, 1 end
@@ -298,14 +309,14 @@ function M.poll_gamepad(state)
         end
         return
     end
-    if input.button_down("UP") then state.k_pu = ctrl.KEY_HOLD end
-    if input.button_down("DOWN") then state.k_pd = ctrl.KEY_HOLD end
-    if input.button_down("LEFT") then state.k_yl = ctrl.KEY_HOLD end
-    if input.button_down("RIGHT") then state.k_yr = ctrl.KEY_HOLD end
-    if input.button_down("L1") then state.k_rl = ctrl.KEY_HOLD end
-    if input.button_down("R1") then state.k_rr = ctrl.KEY_HOLD end
-    if input.button_down("X") then state.k_tu = ctrl.KEY_HOLD end
-    if input.button_down("Y") then state.k_td = ctrl.KEY_HOLD end
+    if input.button_down("UP") then state.k_pu, state.k_pu_lvl = ctrl.KEY_HOLD, 1.0 end
+    if input.button_down("DOWN") then state.k_pd, state.k_pd_lvl = ctrl.KEY_HOLD, 1.0 end
+    if input.button_down("LEFT") then state.k_yl, state.k_yl_lvl = ctrl.KEY_HOLD, 1.0 end
+    if input.button_down("RIGHT") then state.k_yr, state.k_yr_lvl = ctrl.KEY_HOLD, 1.0 end
+    if input.button_down("L1") then state.k_rl, state.k_rl_lvl = ctrl.KEY_HOLD, 1.0 end
+    if input.button_down("R1") then state.k_rr, state.k_rr_lvl = ctrl.KEY_HOLD, 1.0 end
+    if input.button_down("X") then state.k_tu, state.k_tu_lvl = ctrl.KEY_HOLD, 1.0 end
+    if input.button_down("Y") then state.k_td, state.k_td_lvl = ctrl.KEY_HOLD, 1.0 end
     if input.button_down("A") then state.k_fire = ctrl.KEY_HOLD end
     if input.button_pressed and input.button_pressed("B") then sim.toggle_supercruise(state) end
     if input.button_pressed and input.button_pressed("SELECT") then sim.cycle_nav(state, 1) end
