@@ -16,8 +16,6 @@ M.STATION     = M.CORIOLIS
 M.STATION_LOW = load_mod("assets/meshes/world/station_low.mesh")
 M.ROCK        = load_mod("assets/meshes/world/rock.mesh")
 M.CANISTER    = load_mod("assets/meshes/world/canister.mesh")
-M.PLANET      = load_mod("assets/meshes/world/planet.mesh")
-M.RING        = load_mod("assets/meshes/world/ring.mesh")
 
 M.BY_SHIP = {
     talon    = M.TALON,

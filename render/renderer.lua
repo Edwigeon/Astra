@@ -5,9 +5,10 @@ local load_mod = _G._astra_load_mod or require
 local pal      = load_mod("data/palette.dat")
 local math3d   = load_mod("core/math3d")
 local meshes   = load_mod("assets/meshes")
-local raster3d = load_mod("render/raster3d")
-local draw2d   = load_mod("render/draw2d")
-local hud      = load_mod("render/hud")
+local raster3d  = load_mod("render/raster3d")
+local planets3d = load_mod("render/planets3d")
+local draw2d    = load_mod("render/draw2d")
+local hud       = load_mod("render/hud")
 local cockpit  = load_mod("render/cockpit")
 local overlays = load_mod("ui/overlays")
 
@@ -168,7 +169,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
         raster3d.draw_3d_segment(state, s.x, s.y, s.z, s.x + s.dx, s.y + s.dy, s.z + s.dz, s.col, focal, cx_p1, cy_p1, p1_x0, p1_y0, p1_x1, p1_y1)
     end
 
-    draw2d.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
+    planets3d.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     if vdp.set_ztest then vdp.set_ztest(false, 1) end
     draw2d.draw_far_beacons_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local sway_x, sway_y = cockpit.update_sway(state)
@@ -203,7 +204,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
         vdp.draw_rect(cx + 10, cy + 10, 152, 36, pal.COL_SLATE_3, 2)
         vdp.draw_text(string.format("FPS:%2d  MEM:%dK", p.fps, p.mem_kb), cx + 14, cy + 13, 1, pal.COL_CYAN, 2)
         vdp.draw_text(string.format("RND:%3dK/600K(%2d%%)", floor(p.cyc_avg / 1000), pct), cx + 14, cy + 24, 1, pal.COL_VERDANT_3, 2)
-        vdp.draw_text("3D:" .. tostring(draw2d.get_3d_status()), cx + 14, cy + 35, 1, pal.COL_GOLD, 2)
+        vdp.draw_text("3D:" .. tostring(planets3d.get_3d_status()), cx + 14, cy + 35, 1, pal.COL_GOLD, 2)
     end
 end
 
