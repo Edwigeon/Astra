@@ -158,35 +158,60 @@ function M.analytical_sphere_shadow(nx_c, ny_c, nz_c, rad, slx, sly, slz, has_ri
     return min(14, q * 2)
 end
 
--- Ring segment lighting + planet-on-ring shadow with penumbra
-function M.ring_segment_light(mx, my, mz, r_mid, sdx, sdy, sdz, n_x, n_y, n_z, planet_rad, occ_list, bx, by, bz)
-    local nl = abs(n_x * sdx + n_y * sdy + n_z * sdz)
+-- Continuous planetary & lunar shadow coverage across a ring point in [0.0, 1.0]
+-- (0.0 = fully illuminated, 1.0 = fully shadowed umbra)
+function M.ring_shadow_coverage(mx, my, mz, sdx, sdy, sdz, planet_rad, occ_list, bx, by, bz)
+    local cov = 0.0
     local proj = mx * sdx + my * sdy + mz * sdz
     local perp2 = (mx * mx + my * my + mz * mz) - proj * proj
-    local r2_in = planet_rad * planet_rad * 0.88
-    local r2_out = planet_rad * planet_rad * 1.08
+    local r_in = planet_rad * 0.92
+    local r_out = planet_rad * 1.12
+    local r2_in = r_in * r_in
+    local r2_out = r_out * r_out
 
     if proj < 0.0 and perp2 < r2_out then
         if perp2 <= r2_in then
-            return 0, 5
+            cov = 1.0
+        else
+            local perp = sqrt(max(0.0, perp2))
+            cov = max(0.0, min(1.0, (r_out - perp) / max(1e-4, r_out - r_in)))
         end
-        local pen = (perp2 - r2_in) / max(1.0, r2_out - r2_in)
-        return floor(pen * 3 + 0.5), floor(5 + pen * 8 + 0.5)
     end
 
-    if occ_list then
+    if occ_list and cov < 1.0 then
         local wx, wy, wz = bx + mx, by + my, bz + mz
         for i = 1, #occ_list do
             local o = occ_list[i]
             local ef = M.sphere_eclipse_factor(wx, wy, wz, sdx, sdy, sdz, o.x, o.y, o.z, o.rad)
-            if ef < 0.95 then
-                return floor(ef * 3 + 0.5), floor(5 + ef * 9 + 0.5)
+            if ef < 1.0 then
+                local ecov = max(0.0, min(1.0, (1.0 - ef) / 0.85))
+                if ecov > cov then cov = ecov end
             end
         end
     end
 
+    return cov
+end
+
+-- Convert continuous shadow coverage [0.0, 1.0] to discrete SC-32 4x4 Bayer opacity [0..15]
+function M.ring_shadow_dither_op(cov)
+    if cov <= 0.0 then return 0 end
+    if cov >= 1.0 then return 15 end
+    return max(0, min(15, floor(cov * 15.0 + 0.5)))
+end
+
+-- Ring segment lighting + planet-on-ring shadow with continuous coverage for Bayer dithering
+-- Returns: band (0..5), tri_op (always 15 so hardware plotter stays solid), shadow_op (0..15), coverage (0..1)
+function M.ring_segment_light(mx, my, mz, r_mid, sdx, sdy, sdz, n_x, n_y, n_z, planet_rad, occ_list, bx, by, bz)
+    local nl = abs(n_x * sdx + n_y * sdy + n_z * sdz)
+    local proj = mx * sdx + my * sdy + mz * sdz
+    local cov = M.ring_shadow_coverage(mx, my, mz, sdx, sdy, sdz, planet_rad, occ_list, bx, by, bz)
     local lit_band = (nl > 0.14 or (proj / max(1.0, r_mid)) > -0.35) and 5 or 3
-    return lit_band, 14
+    if cov >= 1.0 then
+        return 0, 15, 15, 1.0
+    end
+    local shadow_op = M.ring_shadow_dither_op(cov)
+    return lit_band, 15, shadow_op, cov
 end
 
 -- Unified Blinn-Phong + Fresnel rim lighting for 3D polygon meshes (ships, stations, rocks)

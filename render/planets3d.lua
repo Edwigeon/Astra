@@ -164,6 +164,121 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
     end
 end
 
+-- Screen-space 4x4 Bayer shadow dither over a single textured ring triangle that straddles
+-- the planetary/lunar shadow boundary. Preserves Cassini gap (u in [0.435, 0.535]) and
+-- skips pixels occluded behind the planet sphere.
+local function dither_ring_tri_shadow(
+    x0, y0, z0, u0, wx0, wy0, wz0,
+    x1, y1, z1, u1, wx1, wy1, wz1,
+    x2, y2, z2, u2, wx2, wy2, wz2,
+    bcx, bcy, bcz, c_sph, focal, cx_p2, cy_p2,
+    sdx, sdy, sdz, rad, occ_world, bx, by, bz
+)
+    local vdp = _G.vdp
+    local fill_dither, fill_rect = vdp.fill_rect_dither, vdp.fill_rect
+    if not fill_dither then return end
+    if z0 < 1.0 or z1 < 1.0 or z2 < 1.0 then return end
+
+    local sx0, sy0 = cx_p2 + (x0 / z0) * focal, cy_p2 + (y0 / z0) * focal
+    local sx1, sy1 = cx_p2 + (x1 / z1) * focal, cy_p2 + (y1 / z1) * focal
+    local sx2, sy2 = cx_p2 + (x2 / z2) * focal, cy_p2 + (y2 / z2) * focal
+
+    if (sx0 < VP_X0 and sx1 < VP_X0 and sx2 < VP_X0) or (sx0 > VP_X1 and sx1 > VP_X1 and sx2 > VP_X1) or
+       (sy0 < VP_Y0 and sy1 < VP_Y0 and sy2 < VP_Y0) or (sy0 > VP_Y1 and sy1 > VP_Y1 and sy2 > VP_Y1) then
+        return
+    end
+
+    local denom = (sy1 - sy2) * (sx0 - sx2) + (sx2 - sx1) * (sy0 - sy2)
+    if abs(denom) < 0.5 then return end
+    local inv_den = 1.0 / denom
+
+    local min_y = max(VP_Y0, floor(min(sy0, sy1, sy2)))
+    local max_y = min(VP_Y1, math.ceil(max(sy0, sy1, sy2)))
+    local min_x = max(VP_X0, floor(min(sx0, sx1, sx2)))
+    local max_x = min(VP_X1, math.ceil(max(sx0, sx1, sx2)))
+    if max_y < min_y or max_x < min_x then return end
+
+    local inv_z0, inv_z1, inv_z2 = 1.0 / z0, 1.0 / z1, 1.0 / z2
+    local u0z, u1z, u2z = u0 * inv_z0, u1 * inv_z1, u2 * inv_z2
+    local wx0z, wx1z, wx2z = wx0 * inv_z0, wx1 * inv_z1, wx2 * inv_z2
+    local wy0z, wy1z, wy2z = wy0 * inv_z0, wy1 * inv_z1, wy2 * inv_z2
+    local wz0z, wz1z, wz2z = wz0 * inv_z0, wz1 * inv_z1, wz2 * inv_z2
+
+    local inv_f = 1.0 / focal
+    local span_w = max_x - min_x + 1
+    local span_h = max_y - min_y + 1
+    local step_y = (span_h >= 120) and 2 or 1
+    local step_x = (span_w >= 140) and 2 or 1
+    local cov_fn = lighting.ring_shadow_coverage
+    local op_fn = lighting.ring_shadow_dither_op
+
+    for y = min_y, max_y, step_y do
+        local h_row = min(step_y, max_y - y + 1)
+        local py = y + (h_row - 1) * 0.5
+        local ry = (py - cy_p2) * inv_f
+        local ry2_1 = ry * ry + 1.0
+        local ry_bcy_bcz = ry * bcy + bcz
+
+        local run_x, run_op = min_x, -1
+        for x = min_x, max_x, step_x do
+            local px = x + (step_x - 1) * 0.5
+            local l0 = ((sy1 - sy2) * (px - sx2) + (sx2 - sx1) * (py - sy2)) * inv_den
+            local l1 = ((sy2 - sy0) * (px - sx2) + (sx0 - sx2) * (py - sy2)) * inv_den
+            local l2 = 1.0 - l0 - l1
+            local op = 0
+            if l0 >= -0.02 and l1 >= -0.02 and l2 >= -0.02 then
+                local iz = l0 * inv_z0 + l1 * inv_z1 + l2 * inv_z2
+                if iz > 1e-6 then
+                    local z_r = 1.0 / iz
+                    local u = (l0 * u0z + l1 * u1z + l2 * u2z) * z_r
+                    -- Skip Cassini division gap so transparency mask remains untouched
+                    if u <= 0.435 or u >= 0.535 then
+                        local rx = (px - cx_p2) * inv_f
+                        local occ = false
+                        if c_sph > 0 then
+                            local a = rx * rx + ry2_1
+                            local b_dot = rx * bcx + ry_bcy_bcz
+                            local disc = b_dot * b_dot - a * c_sph
+                            if disc >= 0.0 then
+                                local t_hit = (b_dot - sqrt(disc)) / a
+                                if t_hit > 0.5 and t_hit < z_r then
+                                    occ = true
+                                end
+                            end
+                        end
+                        if not occ then
+                            local mx = (l0 * wx0z + l1 * wx1z + l2 * wx2z) * z_r
+                            local my = (l0 * wy0z + l1 * wy1z + l2 * wy2z) * z_r
+                            local mz = (l0 * wz0z + l1 * wz1z + l2 * wz2z) * z_r
+                            local cov = cov_fn(mx, my, mz, sdx, sdy, sdz, rad, occ_world, bx, by, bz)
+                            if cov > 0.0 then
+                                op = op_fn(cov)
+                            end
+                        end
+                    end
+                end
+            end
+            if op ~= run_op then
+                if run_op > 0 and x > run_x then
+                    if run_op >= 15 then
+                        fill_rect(run_x, y, x - run_x, h_row, pal.COL_VOID, 2)
+                    else
+                        fill_dither(run_x, y, x - run_x, h_row, pal.COL_VOID, run_op, 2)
+                    end
+                end
+                run_x, run_op = x, op
+            end
+        end
+        if run_op > 0 and max_x >= run_x then
+            if run_op >= 15 then
+                fill_rect(run_x, y, max_x - run_x + 1, h_row, pal.COL_VOID, 2)
+            else
+                fill_dither(run_x, y, max_x - run_x + 1, h_row, pal.COL_VOID, run_op, 2)
+            end
+        end
+    end
+end
+
 local function draw_ring_3d_tex(state, b, r_px, focal, cx_p1, cy_p1, sdx, sdy, sdz, ring_tex, occ_world)
     local draw_tri_tex = _G.vdp.draw_tri_tex
     local segs = (r_px >= 60) and 32 or ((r_px >= 20) and 22 or 14)
@@ -172,33 +287,76 @@ local function draw_ring_3d_tex(state, b, r_px, focal, cx_p1, cy_p1, sdx, sdy, s
     if abs(u_x) + abs(u_y) + abs(u_z) < 0.1 then u_x, u_y, u_z = 1, 0, 0 end
     local v_x, v_y, v_z = math3d.v_cross(n_x, n_y, n_z, u_x, u_y, u_z)
 
-    local r_in, r_out = b.rad * 1.30, b.rad * 2.08
-    local r_mid = b.rad * 1.69
+    local rad = b.rad
+    local r_in, r_out = rad * 1.30, rad * 2.08
+    local r_mid = rad * 1.69
     local step = (pi * 2.0) / segs
+    local bcx, bcy, bcz = b.cx_o, b.cy_o, b.cz
+    local r_occ = rad * 0.99
+    local c_sph = bcx * bcx + bcy * bcy + bcz * bcz - r_occ * r_occ
+    local cov_fn = lighting.ring_shadow_coverage
 
     local pxi, pyi, pzi, pxo, pyo, pzo
     local p_dx, p_dy, p_dz
+    local pc_in, pc_out
 
     for s = 0, segs do
         local a = (s == segs) and 0 or (s * step)
         local ca, sa = cos(a), sin(a)
         local dx, dy, dz = u_x * ca + v_x * sa, u_y * ca + v_y * sa, u_z * ca + v_z * sa
 
-        local xi, yi, zi = math3d.world_to_cam(state, b.x + dx * r_in,  b.y + dy * r_in,  b.z + dz * r_in)
-        local xo, yo, zo = math3d.world_to_cam(state, b.x + dx * r_out, b.y + dy * r_out, b.z + dz * r_out)
+        local wxi, wyi, wzi = dx * r_in,  dy * r_in,  dz * r_in
+        local wxo, wyo, wzo = dx * r_out, dy * r_out, dz * r_out
+        local xi, yi, zi = math3d.world_to_cam(state, b.x + wxi, b.y + wyi, b.z + wzi)
+        local xo, yo, zo = math3d.world_to_cam(state, b.x + wxo, b.y + wyo, b.z + wzo)
+
+        local c_in = cov_fn(wxi, wyi, wzi, sdx, sdy, sdz, rad, occ_world, b.x, b.y, b.z)
+        local c_out = cov_fn(wxo, wyo, wzo, sdx, sdy, sdz, rad, occ_world, b.x, b.y, b.z)
 
         if s > 0 and (zi >= 1.0 or zo >= 1.0 or pzi >= 1.0 or pzo >= 1.0) then
             local mx = ((p_dx + dx) * 0.5) * r_mid
             local my = ((p_dy + dy) * 0.5) * r_mid
             local mz = ((p_dz + dz) * 0.5) * r_mid
-            local band, op = lighting.ring_segment_light(mx, my, mz, r_mid, sdx, sdy, sdz, n_x, n_y, n_z, b.rad, occ_world, b.x, b.y, b.z)
+            local band, tri_op = lighting.ring_segment_light(mx, my, mz, r_mid, sdx, sdy, sdz, n_x, n_y, n_z, rad, occ_world, b.x, b.y, b.z)
 
-            emit_tri_tex_clipped(pxi, pyi, pzi, 0.0, 0.0, pxo, pyo, pzo, 1.0, 0.0, xo, yo, zo, 1.0, 1.0, ring_tex, band, op, focal, cx_p1, cy_p1, draw_tri_tex)
-            emit_tri_tex_clipped(pxi, pyi, pzi, 0.0, 0.0, xo, yo, zo, 1.0, 1.0, xi, yi, zi, 0.0, 1.0, ring_tex, band, op, focal, cx_p1, cy_p1, draw_tri_tex)
+            local all_lit = (pc_in <= 0.0 and pc_out <= 0.0 and c_in <= 0.0 and c_out <= 0.0)
+            local all_dark = (pc_in >= 1.0 and pc_out >= 1.0 and c_in >= 1.0 and c_out >= 1.0)
+
+            if all_dark then
+                band = 0
+            elseif not all_lit then
+                -- Keep base ring illumination intact beneath the screen-space 4x4 Bayer shadow overlay
+                local nl = abs(n_x * sdx + n_y * sdy + n_z * sdz)
+                local proj = mx * sdx + my * sdy + mz * sdz
+                band = (nl > 0.14 or (proj / max(1.0, r_mid)) > -0.35) and 5 or 3
+            end
+
+            emit_tri_tex_clipped(pxi, pyi, pzi, 0.0, 0.0, pxo, pyo, pzo, 1.0, 0.0, xo, yo, zo, 1.0, 1.0, ring_tex, band, tri_op, focal, cx_p1, cy_p1, draw_tri_tex)
+            emit_tri_tex_clipped(pxi, pyi, pzi, 0.0, 0.0, xo, yo, zo, 1.0, 1.0, xi, yi, zi, 0.0, 1.0, ring_tex, band, tri_op, focal, cx_p1, cy_p1, draw_tri_tex)
+
+            if not all_lit and not all_dark then
+                local pwxi, pwyi, pwzi = p_dx * r_in,  p_dy * r_in,  p_dz * r_in
+                local pwxo, pwyo, pwzo = p_dx * r_out, p_dy * r_out, p_dz * r_out
+                dither_ring_tri_shadow(
+                    pxi, pyi, pzi, 0.0, pwxi, pwyi, pwzi,
+                    pxo, pyo, pzo, 1.0, pwxo, pwyo, pwzo,
+                    xo,  yo,  zo,  1.0, wxo,  wyo,  wzo,
+                    bcx, bcy, bcz, c_sph, focal, cx_p1, cy_p1,
+                    sdx, sdy, sdz, rad, occ_world, b.x, b.y, b.z
+                )
+                dither_ring_tri_shadow(
+                    pxi, pyi, pzi, 0.0, pwxi, pwyi, pwzi,
+                    xo,  yo,  zo,  1.0, wxo,  wyo,  wzo,
+                    xi,  yi,  zi,  0.0, wxi,  wyi,  wzi,
+                    bcx, bcy, bcz, c_sph, focal, cx_p1, cy_p1,
+                    sdx, sdy, sdz, rad, occ_world, b.x, b.y, b.z
+                )
+            end
         end
         pxi, pyi, pzi = xi, yi, zi
         pxo, pyo, pzo = xo, yo, zo
         p_dx, p_dy, p_dz = dx, dy, dz
+        pc_in, pc_out = c_in, c_out
     end
 end
 
