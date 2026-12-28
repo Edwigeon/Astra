@@ -186,6 +186,7 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
 
     win.on_60hz_frame = function(w)
         f60 = f60 + 1
+        if f60 > 2 and w.on_draw then w.on_draw = nil end
         state._frame_tick = (state._frame_tick or 0) + 1
         if not state.user_windowed and ui.set_game_mode and ui.is_game_mode then
             if not ui.is_game_mode() then

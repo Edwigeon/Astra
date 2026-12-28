@@ -83,6 +83,7 @@ function M.draw_3d_segment(state, ax, ay, az, bx, by, bz, col, focal, cx_p1, cy_
 end
 
 local face_sort = {}
+local function sort_face_by_z_desc(a, b) return a.z > b.z end
 
 local function push_clipped_tri(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, band, focal, cx_p1, cy_p1)
     fcount = fcount + 1
@@ -214,7 +215,7 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
     end
 
     for k = fcount + 1, #face_sort do face_sort[k] = nil end
-    table.sort(face_sort, function(a, b) return a.z > b.z end)
+    table.sort(face_sort, sort_face_by_z_desc)
 
     for i = 1, fcount do
         local f = face_sort[i]

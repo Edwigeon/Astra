@@ -91,6 +91,7 @@ end
 
 local Z_SCALE = 0.01
 local SP_X, SP_Y, SP_Z, SP_U, SP_V, SP_L = {}, {}, {}, {}, {}, {}
+local SP_SX, SP_SY, SP_SZB, SP_IN = {}, {}, {}, {}
 
 local function z_map(z)
     local zs = z * Z_SCALE
@@ -312,7 +313,7 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     local y1 = min(max_y, math.ceil(y_bot) + 1)
     if y1 < y0 then return end
 
-    local step_y = (ir >= 120) and 3 or ((ir >= 50) and 2 or 1)
+    local step_y = (ir >= 150) and 4 or ((ir >= 80) and 3 or ((ir >= 40) and 2 or 1))
 
     local has_ring = b.has_ring == true
     local rnx, rny, rnz = 0, 1, 0
@@ -327,7 +328,8 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     local eclipse_fn = lighting.sphere_eclipse_factor
     local step_x = max(5, floor(ir / 12))
     local nlx, nly, nlz = -lvx, -lvy, -lvz
-    local fine_bands = (ir < 60)
+    local fine_bands = (ir < 55)
+    local fast_4 = (ir >= 95)
 
     for y = y0, y1, step_y do
         local h_row = min(step_y, y1 - y + 1)
@@ -362,6 +364,22 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
                 -- Check innermost solid umbra; if full row [-c, c], draw once and skip dither bands
                 local a8, b8, c8, d8 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.24)
                 if a8 and not c8 and a8 <= -c + 1e-4 and b8 >= c - 1e-4 then
+                    emit_u_span(a8, b8, nil, nil, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
+                elseif fast_4 and not c1 and a8 and not c8 and ((b1 >= c - 1e-4 and b8 >= c - 1e-4) or (a1 <= -c + 1e-4 and a8 <= -c + 1e-4)) then
+                    local a2, b2 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.16)
+                    local a3, b3 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.00)
+                    local a4, b4 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, 0.13)
+                    if b1 >= c - 1e-4 then
+                        emit_u_span(a1, a2 or b1, nil, nil, inv_c, sx_row, y, h_row, 3, min_x, max_x, fill_rect, fill_dither)
+                        if a2 then emit_u_span(a2, a3 or b2, nil, nil, inv_c, sx_row, y, h_row, 7, min_x, max_x, fill_rect, fill_dither) end
+                        if a3 then emit_u_span(a3, a4 or b3, nil, nil, inv_c, sx_row, y, h_row, 11, min_x, max_x, fill_rect, fill_dither) end
+                        if a4 then emit_u_span(a4, a8, nil, nil, inv_c, sx_row, y, h_row, 13, min_x, max_x, fill_rect, fill_dither) end
+                    else
+                        emit_u_span(b2 or a1, b1, nil, nil, inv_c, sx_row, y, h_row, 3, min_x, max_x, fill_rect, fill_dither)
+                        if b2 then emit_u_span(b3 or a2, b2, nil, nil, inv_c, sx_row, y, h_row, 7, min_x, max_x, fill_rect, fill_dither) end
+                        if b3 then emit_u_span(b4 or a3, b3, nil, nil, inv_c, sx_row, y, h_row, 11, min_x, max_x, fill_rect, fill_dither) end
+                        if b4 then emit_u_span(b8, b4, nil, nil, inv_c, sx_row, y, h_row, 13, min_x, max_x, fill_rect, fill_dither) end
+                    end
                     emit_u_span(a8, b8, nil, nil, inv_c, sx_row, y, h_row, 15, min_x, max_x, fill_rect, fill_dither)
                 elseif not fine_bands and not c1 and a8 and not c8 and ((b1 >= c - 1e-4 and b8 >= c - 1e-4) or (a1 <= -c + 1e-4 and a8 <= -c + 1e-4)) then
                     local a2, b2 = solve_lit_spans(c, c2, ny, nlx, nly, nlz, -0.20)
@@ -464,7 +482,7 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     end
 end
 
-local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, tex_id, lon_segs, lat_segs, self_lit, occ_cam, skip_tri_shadow)
+local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, tex_id, lon_segs, lat_segs, self_lit, occ_cam, skip_tri_shadow, needs_dark_z)
     local vdp = _G.vdp
     local draw_tri_tex, draw_tri = vdp.draw_tri_tex, vdp.draw_tri
     local u_x, u_y, u_z = math3d.v_norm(math3d.v_cross(0, 1, 0, ax_w, ay_w, az_w))
@@ -504,10 +522,18 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
             local lx = wx * rrx + wy * rry + wz * rrz
             local ly = -(wx * uux + wy * uuy + wz * uuz)
             local lz = wx * ffx + wy * ffy + wz * ffz
-            SP_X[idx] = bcx + lx
-            SP_Y[idx] = bcy + ly
-            SP_Z[idx] = bcz + lz
+            local vx, vy, vz = bcx + lx, bcy + ly, bcz + lz
+            SP_X[idx], SP_Y[idx], SP_Z[idx] = vx, vy, vz
             SP_U[idx], SP_V[idx] = u, v
+            if vz >= 1.0 then
+                local inv_z = focal / vz
+                SP_SX[idx] = cx_p1 + vx * inv_z
+                SP_SY[idx] = cy_p1 + vy * inv_z
+                SP_SZB[idx] = z_map(vz)
+                SP_IN[idx] = true
+            else
+                SP_IN[idx] = false
+            end
             if skip_tri_shadow then
                 SP_L[idx] = (lx * slx + ly * sly + lz * slz) * inv_rad
             end
@@ -516,40 +542,49 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
     end
 
     local function emit_tri(ia, ib, ic, dither_idx)
+        local in0, in1, in2 = SP_IN[ia], SP_IN[ib], SP_IN[ic]
+        if not (in0 or in1 or in2) then return end
+        local all_in = in0 and in1 and in2
+        local sx0, sy0, sx1, sy1, sx2, sy2
+        if all_in then
+            sx0, sy0 = SP_SX[ia], SP_SY[ia]
+            sx1, sy1 = SP_SX[ib], SP_SY[ib]
+            sx2, sy2 = SP_SX[ic], SP_SY[ic]
+            if (sx0 < VP_X0 and sx1 < VP_X0 and sx2 < VP_X0) or (sx0 > VP_X1 and sx1 > VP_X1 and sx2 > VP_X1) or
+               (sy0 < VP_Y0 and sy1 < VP_Y0 and sy2 < VP_Y0) or (sy0 > VP_Y1 and sy1 > VP_Y1 and sy2 > VP_Y1) then
+                return
+            end
+        end
         local x0, y0, z0 = SP_X[ia], SP_Y[ia], SP_Z[ia]
         local x1, y1, z1 = SP_X[ib], SP_Y[ib], SP_Z[ib]
         local x2, y2, z2 = SP_X[ic], SP_Y[ic], SP_Z[ic]
-        if z0 < 1.0 and z1 < 1.0 and z2 < 1.0 then return end
         local e1x, e1y, e1z = x1 - x0, y1 - y0, z1 - z0
         local e2x, e2y, e2z = x2 - x0, y2 - y0, z2 - z0
         local nx = e1y * e2z - e1z * e2y
         local ny = e1z * e2x - e1x * e2z
         local nz = e1x * e2y - e1y * e2x
-        local n_dot_v = nx * x0 + ny * y0 + nz * z0
-        if n_dot_v < 0 then
+        if (nx * x0 + ny * y0 + nz * z0) < 0 then
             if self_lit then
-                emit_tri_tex_clipped(
-                    x0, y0, z0, SP_U[ia], SP_V[ia],
-                    x1, y1, z1, SP_U[ib], SP_V[ib],
-                    x2, y2, z2, SP_U[ic], SP_V[ic],
-                    tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex
-                )
-            elseif skip_tri_shadow then
-                if SP_L[ia] <= -0.32 and SP_L[ib] <= -0.32 and SP_L[ic] <= -0.32 and z0 >= 1.0 and z1 >= 1.0 and z2 >= 1.0 then
-                    local sx0, sy0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal
-                    local sx1, sy1 = cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal
-                    local sx2, sy2 = cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal
-                    if not ((sx0 < VP_X0 and sx1 < VP_X0 and sx2 < VP_X0) or (sx0 > VP_X1 and sx1 > VP_X1 and sx2 > VP_X1) or
-                            (sy0 < VP_Y0 and sy1 < VP_Y0 and sy2 < VP_Y0) or (sy0 > VP_Y1 and sy1 > VP_Y1 and sy2 > VP_Y1)) then
-                        draw_tri(sx0, sy0, z_map(z0), sx1, sy1, z_map(z1), sx2, sy2, z_map(z2), pal.COL_VOID, 0, 2, 15, false)
-                    end
+                if all_in then
+                    draw_tri_tex(sx0, sy0, SP_SZB[ia], SP_U[ia], SP_V[ia], sx1, sy1, SP_SZB[ib], SP_U[ib], SP_V[ib], sx2, sy2, SP_SZB[ic], SP_U[ic], SP_V[ic], tex_id, 5, 2, 15, false, false)
                 else
-                    emit_tri_tex_clipped(
-                        x0, y0, z0, SP_U[ia], SP_V[ia],
-                        x1, y1, z1, SP_U[ib], SP_V[ib],
-                        x2, y2, z2, SP_U[ic], SP_V[ic],
-                        tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex
-                    )
+                    emit_tri_tex_clipped(x0, y0, z0, SP_U[ia], SP_V[ia], x1, y1, z1, SP_U[ib], SP_V[ib], x2, y2, z2, SP_U[ic], SP_V[ic], tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex)
+                end
+            elseif skip_tri_shadow then
+                local la, lb, lc = SP_L[ia], SP_L[ib], SP_L[ic]
+                if la <= -0.24 and lb <= -0.24 and lc <= -0.24 then
+                    if not needs_dark_z and la <= -0.30 and lb <= -0.30 and lc <= -0.30 then
+                        return
+                    end
+                    if all_in then
+                        draw_tri(sx0, sy0, SP_SZB[ia], sx1, sy1, SP_SZB[ib], sx2, sy2, SP_SZB[ic], pal.COL_VOID, 0, 2, 15, false)
+                    end
+                    return
+                end
+                if all_in then
+                    draw_tri_tex(sx0, sy0, SP_SZB[ia], SP_U[ia], SP_V[ia], sx1, sy1, SP_SZB[ib], SP_U[ib], SP_V[ib], sx2, sy2, SP_SZB[ic], SP_U[ic], SP_V[ic], tex_id, 5, 2, 15, false, false)
+                else
+                    emit_tri_tex_clipped(x0, y0, z0, SP_U[ia], SP_V[ia], x1, y1, z1, SP_U[ib], SP_V[ib], x2, y2, z2, SP_U[ic], SP_V[ic], tex_id, 5, 15, focal, cx_p1, cy_p1, draw_tri_tex)
                 end
             else
                 local nl = sqrt(nx * nx + ny * ny + nz * nz)
@@ -561,17 +596,16 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                     b.has_ring, rnx, rny, rnz, r_in2, r_out2,
                     occ_cam, bcx, bcy, bcz, dither_idx
                 )
-                emit_tri_tex_clipped(
-                    x0, y0, z0, SP_U[ia], SP_V[ia],
-                    x1, y1, z1, SP_U[ib], SP_V[ib],
-                    x2, y2, z2, SP_U[ic], SP_V[ic],
-                    tex_id, band, 15, focal, cx_p1, cy_p1, draw_tri_tex
-                )
-                if sh_op > 0 and draw_tri and z0 >= 1.0 and z1 >= 1.0 and z2 >= 1.0 then
+                if all_in then
+                    draw_tri_tex(sx0, sy0, SP_SZB[ia], SP_U[ia], SP_V[ia], sx1, sy1, SP_SZB[ib], SP_U[ib], SP_V[ib], sx2, sy2, SP_SZB[ic], SP_U[ic], SP_V[ic], tex_id, band, 2, 15, false, false)
+                else
+                    emit_tri_tex_clipped(x0, y0, z0, SP_U[ia], SP_V[ia], x1, y1, z1, SP_U[ib], SP_V[ib], x2, y2, z2, SP_U[ic], SP_V[ic], tex_id, band, 15, focal, cx_p1, cy_p1, draw_tri_tex)
+                end
+                if sh_op > 0 and draw_tri and all_in then
                     draw_tri(
-                        cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, z_map(z0 * 0.995),
-                        cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, z_map(z1 * 0.995),
-                        cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal, z_map(z2 * 0.995),
+                        sx0, sy0, z_map(z0 * 0.995),
+                        sx1, sy1, z_map(z1 * 0.995),
+                        sx2, sy2, z_map(z2 * 0.995),
                         pal.COL_VOID, 0, 2, sh_op, false
                     )
                 end
@@ -605,6 +639,13 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     VP_X0, VP_Y0, VP_X1, VP_Y1 = min_x, min_y, max_x, max_y
     local focal_p2, cx_p2, cy_p2 = focal * 3.0, cx_p1 * 3.0, cy_p1 * 3.0
     local hw_3d = (vdp.draw_tri_tex and vdp.clear_zbuffer and vdp.load_texture) and true or false
+
+    local ci = (sys and sys.cycle_info) and sys.cycle_info() or nil
+    local cpu_frac = ci and (ci.cpu_remaining / max(1, ci.cpu_cap)) or 1.0
+    local vdp_frac = ci and (ci.vdp_remaining / max(1, ci.vdp_cap)) or 1.0
+    local budget_frac = min(cpu_frac, vdp_frac)
+    local lod_scale = (budget_frac < 0.20) and 0.55 or ((budget_frac < 0.35) and 0.75 or 1.0)
+    local objs = state.obj_sort
 
     for i = 1, #list do
         local b = list[i]
@@ -659,12 +700,6 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                 ax_w, ay_w, az_w = math3d.v_norm(tilt, 0.98, tilt * 0.5)
             end
 
-            local ci = (sys and sys.cycle_info) and sys.cycle_info() or nil
-            local cpu_frac = ci and (ci.cpu_remaining / max(1, ci.cpu_cap)) or 1.0
-            local vdp_frac = ci and (ci.vdp_remaining / max(1, ci.vdp_cap)) or 1.0
-            local budget_frac = min(cpu_frac, vdp_frac)
-            local lod_scale = (budget_frac < 0.20) and 0.55 or ((budget_frac < 0.35) and 0.75 or 1.0)
-
             local pl_tex
             if hw_3d and r_p1 >= 1.0 and budget_frac > 0.05 then
                 if b.self_lit then
@@ -684,12 +719,12 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
             local drew_3d = false
             if pl_tex then
                 local lon_s, lat_s
-                if r_raw >= 150.0 then
-                    lon_s, lat_s = 22, 13
+                if r_raw >= 120.0 then
+                    lon_s, lat_s = 20, 12
                 elseif r_raw >= 45.0 then
-                    lon_s, lat_s = 18, 11
+                    lon_s, lat_s = 16, 10
                 elseif r_raw >= 16.0 then
-                    lon_s, lat_s = 14, 8
+                    lon_s, lat_s = 12, 8
                 elseif r_raw >= 6.0 then
                     lon_s, lat_s = 10, 6
                 else
@@ -699,8 +734,40 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                     lon_s = max(6, floor(lon_s * lod_scale + 0.5))
                     lat_s = max(4, floor(lat_s * lod_scale + 0.5))
                 end
-                local use_analytical = (not b.self_lit) and (vdp.fill_rect_dither ~= nil) and (ir >= 6) and (b.cz > b.rad * 0.85) and (budget_frac > 0.14)
-                drew_3d = draw_planet_3d_tex(state, b, focal_p2, cx_p2, cy_p2, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit, (oc > 0) and OCC_CAM or nil, use_analytical)
+
+                local c_dist2 = b.cx_o * b.cx_o + b.cy_o * b.cy_o + b.cz * b.cz
+                local use_analytical = (not b.self_lit) and (vdp.fill_rect_dither ~= nil) and (ir >= 6) and (c_dist2 > b.rad * b.rad * 1.04) and (budget_frac > 0.14)
+
+                local needs_dark_z = (b.has_ring == true)
+                if not needs_dark_z and use_analytical then
+                    for j = 1, i - 1 do
+                        local ob = list[j]
+                        local ob_cz = max(ob.rad * 0.15, ob.cz)
+                        local ob_x = cx_p2 + (ob.cx_o / ob_cz) * focal_p2
+                        local ob_y = cy_p2 + (ob.cy_o / ob_cz) * focal_p2
+                        local ob_r = (ob.rad / max(1.0, ob_cz)) * focal_p2 * (ob.has_ring and 2.2 or 1.1)
+                        local lim = ir + ob_r
+                        if abs(ob_x - sx) <= lim and abs(ob_y - sy) <= lim then
+                            needs_dark_z = true; break
+                        end
+                    end
+                end
+                if not needs_dark_z and use_analytical and objs then
+                    for oi = 1, #objs do
+                        local o = objs[oi]
+                        if o.cz >= b.cz - b.rad then
+                            local ox_p = cx_p2 + (o.cx_o / max(1.0, o.cz)) * focal_p2
+                            local oy_p = cy_p2 + (o.cy_o / max(1.0, o.cz)) * focal_p2
+                            local or_p = (o.rad / max(1.0, o.cz)) * focal_p2 * 1.5
+                            local lim = ir + or_p
+                            if abs(ox_p - sx) <= lim and abs(oy_p - sy) <= lim then
+                                needs_dark_z = true; break
+                            end
+                        end
+                    end
+                end
+
+                drew_3d = draw_planet_3d_tex(state, b, focal_p2, cx_p2, cy_p2, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s, b.self_lit, (oc > 0) and OCC_CAM or nil, use_analytical, needs_dark_z)
                 if drew_3d and use_analytical then
                     draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_p2, cy_p2, slx, sly, slz, (oc > 0) and OCC_CAM or nil, min_x, min_y, max_x, max_y)
                 end

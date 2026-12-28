@@ -13,6 +13,19 @@ local M = {}
 local floor, min, max = math.floor, math.min, math.max
 local sqrt, cos, sin, atan2, asin = math.sqrt, math.cos, math.sin, math.atan2, math.asin
 
+local function make_orb_lut(segs)
+    local c, s = {}, {}
+    local step = 6.2831853 / segs
+    for i = 0, segs do
+        local a = (i == segs) and 0 or (i * step)
+        c[i + 1], s[i + 1] = cos(a), sin(a)
+    end
+    return c, s
+end
+
+local ORB_C24, ORB_S24 = make_orb_lut(24)
+local ORB_C40, ORB_S40 = make_orb_lut(40)
+
 function M.draw_orbital_lines_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     if not state.orbital_lines then return end
     local sys = _G.sys
@@ -40,17 +53,17 @@ function M.draw_orbital_lines_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
         if r and r > 0 then
             local is_locked = nav_tgt and (nav_tgt == pl or nav_tgt.host_planet == pl.name)
             local segs = is_locked and 40 or 24
+            local c_lut = is_locked and ORB_C40 or ORB_C24
+            local s_lut = is_locked and ORB_S40 or ORB_S24
             local col_near = is_locked and (pl.edge or pal.COL_CYAN) or pal.shadow_col(pal.COL_SLATE_3)
             local col_far  = is_locked and pal.shadow_col(pl.edge or pal.COL_CYAN) or pal.shadow_col(pal.COL_SLATE_2)
             local y = pl.y
-            local step = 6.2831853 / segs
 
             local prev_x, prev_y, prev_z
-            for s = 0, segs do
-                local a = (s == segs) and 0 or (s * step)
-                local wx, wz = cos(a) * r, sin(a) * r
+            for s = 1, segs + 1 do
+                local wx, wz = c_lut[s] * r, s_lut[s] * r
                 local cx_c, cy_c, cz_c = math3d.world_to_cam(state, wx, y, wz)
-                if s > 0 and (prev_z >= nz or cz_c >= nz) then
+                if s > 1 and (prev_z >= nz or cz_c >= nz) then
                     local x0, y0, z0 = prev_x, prev_y, prev_z
                     local x1, y1, z1 = cx_c, cy_c, cz_c
                     if z0 < nz then
@@ -186,23 +199,26 @@ function M.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_
         if st_cor then
             local gate_col = state.autodock and pal.COL_VERDANT_3 or pal.COL_CYAN
             local min_x, min_y, max_x, max_y = cx + 2, cy + 2, cx + cw - 3, cy + view_h - 3
+            local f3, cx3, cy3 = focal * 3.0, cx_p1 * 3.0, cy_p1 * 3.0
             for gi = 1, 4 do
                 local gz, hw = st_cor.z - (gi * 32), 7 + gi * 2.5
-                local pts = {
-                    { st_cor.x - hw, st_cor.y - hw, gz }, { st_cor.x + hw, st_cor.y - hw, gz },
-                    { st_cor.x + hw, st_cor.y + hw, gz }, { st_cor.x - hw, st_cor.y + hw, gz },
-                }
-                local sx, sy, ok = {}, {}, true
-                for pi = 1, 4 do
-                    local cx_p, cy_p, cz_p = math3d.world_to_cam(state, pts[pi][1], pts[pi][2], pts[pi][3])
-                    if cz_p <= 1.2 then ok = false; break end
-                    sx[pi] = floor((cx_p1 + (cx_p / cz_p) * focal) * 3 + 0.5)
-                    sy[pi] = floor((cy_p1 + (cy_p / cz_p) * focal) * 3 + 0.5)
-                end
-                if ok then
-                    for pi = 1, 4 do
-                        draw2d.draw_line_p2(sx[pi], sy[pi], sx[(pi % 4) + 1], sy[(pi % 4) + 1], gate_col, min_x, min_y, max_x, max_y)
-                    end
+                local c0x, c0y, c0z = math3d.world_to_cam(state, st_cor.x - hw, st_cor.y - hw, gz)
+                local c1x, c1y, c1z = math3d.world_to_cam(state, st_cor.x + hw, st_cor.y - hw, gz)
+                local c2x, c2y, c2z = math3d.world_to_cam(state, st_cor.x + hw, st_cor.y + hw, gz)
+                local c3x, c3y, c3z = math3d.world_to_cam(state, st_cor.x - hw, st_cor.y + hw, gz)
+                if c0z > 1.2 and c1z > 1.2 and c2z > 1.2 and c3z > 1.2 then
+                    local x0 = floor(cx3 + (c0x / c0z) * f3 + 0.5)
+                    local y0 = floor(cy3 + (c0y / c0z) * f3 + 0.5)
+                    local x1 = floor(cx3 + (c1x / c1z) * f3 + 0.5)
+                    local y1 = floor(cy3 + (c1y / c1z) * f3 + 0.5)
+                    local x2 = floor(cx3 + (c2x / c2z) * f3 + 0.5)
+                    local y2 = floor(cy3 + (c2y / c2z) * f3 + 0.5)
+                    local x3 = floor(cx3 + (c3x / c3z) * f3 + 0.5)
+                    local y3 = floor(cy3 + (c3y / c3z) * f3 + 0.5)
+                    draw2d.draw_line_p2(x0, y0, x1, y1, gate_col, min_x, min_y, max_x, max_y)
+                    draw2d.draw_line_p2(x1, y1, x2, y2, gate_col, min_x, min_y, max_x, max_y)
+                    draw2d.draw_line_p2(x2, y2, x3, y3, gate_col, min_x, min_y, max_x, max_y)
+                    draw2d.draw_line_p2(x3, y3, x0, y0, gate_col, min_x, min_y, max_x, max_y)
                 end
             end
         end

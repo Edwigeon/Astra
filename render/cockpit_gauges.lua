@@ -61,16 +61,48 @@ local function draw_target_holo(state, cx0, cy0, w, h, trim_col)
     end
 end
 
-local function draw_circle_ring(cx, cy, r, col, segs, x0, y0, x1, y1)
+local function make_trig_lut(segs)
+    local c, s = {}, {}
     local step = 6.2831853 / segs
+    for i = 0, segs do
+        local a = (i == segs) and 0 or (i * step)
+        c[i + 1], s[i + 1] = cos(a), sin(a)
+    end
+    return c, s
+end
+
+local COS_16, SIN_16 = make_trig_lut(16)
+local COS_20, SIN_20 = make_trig_lut(20)
+local COS_24, SIN_24 = make_trig_lut(24)
+
+local function draw_circle_ring(cx, cy, r, col, c_lut, s_lut, segs, x0, y0, x1, y1)
     local px, py
-    for s = 0, segs do
-        local a = s * step
-        local nx, ny = cx + cos(a) * r, cy + sin(a) * r
-        if s > 0 then
-            draw2d.draw_line_p2(px, py, nx, ny, col, x0, y0, x1, y1)
+    local draw_seg = draw2d.draw_line_p2
+    for s = 1, segs + 1 do
+        local nx, ny = cx + c_lut[s] * r, cy + s_lut[s] * r
+        if s > 1 then
+            draw_seg(px, py, nx, ny, col, x0, y0, x1, y1)
         end
         px, py = nx, ny
+    end
+end
+
+local function draw_great_circle(state, ncx, ncy, r1, axis_mode, col, c_lut, s_lut, segs, x0, y0, x1, y1)
+    local px, py, pz
+    local draw_seg = draw2d.draw_line_p2
+    local d2c = math3d.dir_to_cam
+    for s = 1, segs + 1 do
+        local ca, sa = c_lut[s], s_lut[s]
+        local wx, wy, wz
+        if axis_mode == 1 then wx, wy, wz = ca, 0, sa
+        elseif axis_mode == 2 then wx, wy, wz = 0, sa, ca
+        else wx, wy, wz = ca, sa, 0 end
+        local cx_s, cy_s, cz_s = d2c(state, wx, wy, wz)
+        local sx, sy = ncx + cx_s * r1, ncy + cy_s * r1
+        if s > 1 and (pz >= -0.05 or cz_s >= -0.05) then
+            draw_seg(px, py, sx, sy, col, x0, y0, x1, y1)
+        end
+        px, py, pz = sx, sy, cz_s
     end
 end
 
@@ -81,36 +113,27 @@ local function draw_navball_3d(state, nav_x, mfd_y, mfd_h)
     local ncx, ncy = nav_x + 25, mfd_y + 2 + r
     local x0, y0, x1, y1 = ncx - r - 2, ncy - r - 2, ncx + r + 2, ncy + r + 2
 
-    -- Sphere disc backdrop
-    for dy = -r, r do
-        local hw = floor(sqrt(max(0, r * r - dy * dy)) + 0.5)
+    -- Sphere disc backdrop (inscribed square + top/bottom/side caps: ~18 fills instead of 43)
+    local box_h = floor(r * 0.7071)
+    fill(ncx - box_h, ncy - box_h, box_h * 2 + 1, box_h * 2 + 1, pal.COL_BLACK, 2)
+    local r2 = r * r
+    for dy = box_h + 1, r do
+        local hw = floor(sqrt(max(0, r2 - dy * dy)) + 0.5)
+        fill(ncx - hw, ncy - dy, hw * 2 + 1, 1, pal.COL_BLACK, 2)
         fill(ncx - hw, ncy + dy, hw * 2 + 1, 1, pal.COL_BLACK, 2)
     end
-    draw_circle_ring(ncx, ncy, r, pal.COL_SLATE_3, 20, x0, y0, x1, y1)
+    for dx = box_h + 1, r do
+        local hh = floor(sqrt(max(0, r2 - dx * dx)) + 0.5)
+        fill(ncx - dx, ncy - hh, 1, hh * 2 + 1, pal.COL_BLACK, 2)
+        fill(ncx + dx, ncy - hh, 1, hh * 2 + 1, pal.COL_BLACK, 2)
+    end
+    draw_circle_ring(ncx, ncy, r, pal.COL_SLATE_3, COS_20, SIN_20, 20, x0, y0, x1, y1)
 
     -- 3D Great-Circle Rings rotated into ship camera frame
-    local function draw_great_circle(axis_mode, col, segs)
-        local step = 6.2831853 / segs
-        local px, py, pz
-        for s = 0, segs do
-            local a = s * step
-            local ca, sa = cos(a), sin(a)
-            local wx, wy, wz
-            if axis_mode == 1 then wx, wy, wz = ca, 0, sa       -- Equator (Horizon)
-            elseif axis_mode == 2 then wx, wy, wz = 0, sa, ca   -- Meridian
-            else wx, wy, wz = ca, sa, 0 end                     -- Prime Vertical
-            local cx_s, cy_s, cz_s = math3d.dir_to_cam(state, wx, wy, wz)
-            local sx, sy = ncx + cx_s * (r - 1), ncy + cy_s * (r - 1)
-            if s > 0 and (pz >= -0.05 or cz_s >= -0.05) then
-                draw2d.draw_line_p2(px, py, sx, sy, col, x0, y0, x1, y1)
-            end
-            px, py, pz = sx, sy, cz_s
-        end
-    end
-
-    draw_great_circle(3, pal.COL_AZURE_1, 16)
-    draw_great_circle(2, pal.COL_SLATE_2, 16)
-    draw_great_circle(1, pal.COL_AMBER_2, 20)
+    local r1 = r - 1
+    draw_great_circle(state, ncx, ncy, r1, 3, pal.COL_AZURE_1, COS_16, SIN_16, 16, x0, y0, x1, y1)
+    draw_great_circle(state, ncx, ncy, r1, 2, pal.COL_SLATE_2, COS_16, SIN_16, 16, x0, y0, x1, y1)
+    draw_great_circle(state, ncx, ncy, r1, 1, pal.COL_AMBER_2, COS_20, SIN_20, 20, x0, y0, x1, y1)
 
     -- Prograde velocity vector on 3D sphere
     if (state.cur_speed or 0) > 1.0 then
@@ -147,6 +170,41 @@ local function draw_navball_3d(state, nav_x, mfd_y, mfd_h)
     draw_text("NAVBAL", nav_x + 2, mfd_y + mfd_h - 10, 1, pal.COL_SLATE_3, 2)
 end
 
+local LOG_DENOM = log(1.0 + 3500000.0 / 240.0)
+
+local function draw_ellipse_lut(rcx, rcy, rad_x, rad_y, col, c_lut, s_lut, segs, min_x, min_y, max_x, max_y)
+    local px, py
+    local draw_seg = draw2d.draw_line_p2
+    for s = 1, segs + 1 do
+        local nx, ny = rcx + c_lut[s] * rad_x, rcy + s_lut[s] * rad_y
+        if s > 1 then draw_seg(px, py, nx, ny, col, min_x, min_y, max_x, max_y) end
+        px, py = nx, ny
+    end
+end
+
+local function plot_scanner_3d(state, wx, wy, wz, col, sz, is_sys, is_tgt, rcx, rcy, erx, ery, min_x, min_y, max_x, max_y, fill, draw_rect)
+    local cx_o, cy_o, cz_o = math3d.world_to_cam(state, wx, wy, wz)
+    local rh_d = sqrt(cx_o * cx_o + cz_o * cz_o)
+    local frac = is_sys and min(0.96, log(1.0 + rh_d / 240.0) / LOG_DENOM) or min(0.92, rh_d / 450.0)
+    local nx = (rh_d > 1e-4) and (cx_o / rh_d) or 0
+    local nz = (rh_d > 1e-4) and (cz_o / rh_d) or 0
+    local bx = max(min_x + 2, min(max_x - 2, floor(rcx + nx * frac * erx + 0.5)))
+    local bz = floor(rcy - nz * frac * ery + 0.5)
+    local elev = max(-10, min(10, floor((-cy_o / max(80.0, rh_d * 0.35)) * 10.0 + 0.5)))
+    local by = max(min_y + 2, min(max_y - 2, bz + elev))
+
+    if by < bz then
+        fill(bx, by, 1, bz - by, pal.shadow_col(col), 2)
+    elseif by > bz then
+        fill(bx, bz, 1, by - bz, pal.shadow_col(col), 2)
+    end
+    local hs = floor(sz * 0.5)
+    fill(bx - hs, by - hs, sz, sz, col, 2)
+    if is_tgt then
+        draw_rect(bx - hs - 2, by - hs - 2, sz + 4, sz + 4, pal.COL_GOLD, 2)
+    end
+end
+
 local function draw_scanner_3d(state, rx0, ry0, rw, rh)
     local vdp = _G.vdp
     local fill, draw_rect, draw_text = vdp.fill_rect, vdp.draw_rect, vdp.draw_text
@@ -158,18 +216,8 @@ local function draw_scanner_3d(state, rx0, ry0, rw, rh)
 
     -- Tilted 3D Perspective Radar Disc (Outer + Inner Ellipses)
     local erx, ery = floor(rw * 0.44), floor(rh * 0.34)
-    local function draw_ellipse(rad_x, rad_y, col, segs)
-        local step = 6.2831853 / segs
-        local px, py
-        for s = 0, segs do
-            local a = s * step
-            local nx, ny = rcx + cos(a) * rad_x, rcy + sin(a) * rad_y
-            if s > 0 then draw2d.draw_line_p2(px, py, nx, ny, col, min_x, min_y, max_x, max_y) end
-            px, py = nx, ny
-        end
-    end
-    draw_ellipse(erx, ery, pal.shadow_col(pal.COL_AZURE_2), 24)
-    draw_ellipse(floor(erx * 0.48), floor(ery * 0.48), pal.COL_SLATE_1, 16)
+    draw_ellipse_lut(rcx, rcy, erx, ery, pal.shadow_col(pal.COL_AZURE_2), COS_24, SIN_24, 24, min_x, min_y, max_x, max_y)
+    draw_ellipse_lut(rcx, rcy, floor(erx * 0.48), floor(ery * 0.48), pal.COL_SLATE_1, COS_16, SIN_16, 16, min_x, min_y, max_x, max_y)
     fill(rcx - erx, rcy, erx * 2, 1, pal.COL_SLATE_1, 2)
     fill(rcx, rcy - ery, 1, ery * 2, pal.COL_SLATE_1, 2)
 
@@ -181,55 +229,23 @@ local function draw_scanner_3d(state, rx0, ry0, rw, rh)
     fill(rcx - 1, rcy - 1, 3, 3, pal.COL_WHITE, 2)
 
     local nav_tgt = state.nav_list and state.nav_list[state.nav_idx]
-    local log_denom = log(1.0 + 3500000.0 / 240.0)
-
-    local function plot_3d(wx, wy, wz, col, sz, is_sys, is_tgt)
-        local cx_o, cy_o, cz_o = math3d.world_to_cam(state, wx, wy, wz)
-        local rh_d = sqrt(cx_o * cx_o + cz_o * cz_o)
-        local frac
-        if is_sys then
-            frac = min(0.96, log(1.0 + rh_d / 240.0) / log_denom)
-        else
-            frac = min(0.92, rh_d / 450.0)
-        end
-        local nx = (rh_d > 1e-4) and (cx_o / rh_d) or 0
-        local nz = (rh_d > 1e-4) and (cz_o / rh_d) or 0
-        local bx = floor(rcx + nx * frac * erx + 0.5)
-        local bz = floor(rcy - nz * frac * ery + 0.5)
-        local elev = max(-10, min(10, floor((-cy_o / max(80.0, rh_d * 0.35)) * 10.0 + 0.5)))
-        local by = max(min_y + 2, min(max_y - 2, bz + elev))
-        bx = max(min_x + 2, min(max_x - 2, bx))
-
-        if by < bz then
-            fill(bx, by, 1, bz - by, pal.shadow_col(col), 2)
-        elseif by > bz then
-            fill(bx, bz, 1, by - bz, pal.shadow_col(col), 2)
-        end
-        local hs = floor(sz * 0.5)
-        fill(bx - hs, by - hs, sz, sz, col, 2)
-        if is_tgt then
-            draw_rect(bx - hs - 2, by - hs - 2, sz + 4, sz + 4, pal.COL_GOLD, 2)
-        end
-    end
-
-    -- System Star & Planets on 3D Representative Map
     if state.star then
-        plot_3d(state.star.x, state.star.y, state.star.z, state.star.col or pal.COL_GOLD, 4, true, nav_tgt == state.star)
+        plot_scanner_3d(state, state.star.x, state.star.y, state.star.z, state.star.col or pal.COL_GOLD, 4, true, nav_tgt == state.star, rcx, rcy, erx, ery, min_x, min_y, max_x, max_y, fill, draw_rect)
     end
     for _, pl in ipairs(state.planets or {}) do
-        plot_3d(pl.x, pl.y, pl.z, pl.edge or pl.col or pal.COL_AZURE_2, 3, true, nav_tgt == pl)
+        plot_scanner_3d(state, pl.x, pl.y, pl.z, pl.edge or pl.col or pal.COL_AZURE_2, 3, true, nav_tgt == pl, rcx, rcy, erx, ery, min_x, min_y, max_x, max_y, fill, draw_rect)
     end
     for _, st in ipairs(state.stations or {}) do
-        plot_3d(st.x, st.y, st.z, pal.COL_CYAN, 3, true, nav_tgt == st)
+        plot_scanner_3d(state, st.x, st.y, st.z, pal.COL_CYAN, 3, true, nav_tgt == st, rcx, rcy, erx, ery, min_x, min_y, max_x, max_y, fill, draw_rect)
     end
     for _, a in ipairs(state.belt_rocks or {}) do
         local ax, _, az = math3d.world_to_cam(state, a.x, a.y, a.z)
         if abs(ax) < 420 and abs(az) < 420 then
-            plot_3d(a.x, a.y, a.z, pal.COL_AMBER_2, 2, false, false)
+            plot_scanner_3d(state, a.x, a.y, a.z, pal.COL_AMBER_2, 2, false, false, rcx, rcy, erx, ery, min_x, min_y, max_x, max_y, fill, draw_rect)
         end
     end
     for _, e in ipairs(state.enemies or {}) do
-        plot_3d(e.x, e.y, e.z, pal.COL_CRIMSON_3, 3, false, false)
+        plot_scanner_3d(state, e.x, e.y, e.z, pal.COL_CRIMSON_3, 3, false, false, rcx, rcy, erx, ery, min_x, min_y, max_x, max_y, fill, draw_rect)
     end
 
     draw_text("3D SCAN", rx0 + 4, ry0 + 3, 1, pal.COL_AZURE_2, 2)

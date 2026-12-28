@@ -234,21 +234,19 @@ function M.draw_frame(state, cx, cy, cw, ch)
             p.frames, p.last_ms, p.cyc_peak = 0, now_ms, p.cyc_last
         end
     end
-    local ui = _G.ui
-    local sm = (ui and ui.sample_system_metrics) and ui.sample_system_metrics() or nil
-    local mi = (not sm and sys.memory_info) and sys.memory_info() or nil
-    if sm then
-        p.mem_kb = sm.mem_used_kb or p.mem_kb
-        p.mem_peak_kb = sm.heap_peak_kb or p.mem_kb
-        p.mem_pct = sm.mem_pct or 0
-    elseif mi then
-        p.mem_kb = floor((mi.heap_used or 0) / 1024)
-        p.mem_peak_kb = floor((mi.heap_peak or 0) / 1024)
-        p.mem_pct = floor(((mi.heap_used or 0) * 100) / max(1, mi.heap_limit or 1))
-    elseif sys.memory_used then
-        p.mem_kb = floor(sys.memory_used() / 1024)
-    end
     if state.show_perf then
+        p._mem_tick = (p._mem_tick or 0) + 1
+        if p._mem_tick >= 15 or (p.mem_kb or 0) == 0 then
+            p._mem_tick = 0
+            local mi = sys.memory_info and sys.memory_info() or nil
+            if mi then
+                p.mem_kb = floor((mi.heap_used or 0) / 1024)
+                p.mem_peak_kb = floor((mi.heap_peak or 0) / 1024)
+                p.mem_pct = floor(((mi.heap_used or 0) * 100) / max(1, mi.heap_limit or 1))
+            elseif sys.memory_used then
+                p.mem_kb = floor(sys.memory_used() / 1024)
+            end
+        end
         local pct = floor((p.cyc_avg * 100) / cpu_cap)
         local v_pct = floor((p.vdp_avg * 100) / vdp_cap)
         local v_lbl = string.format("%3dK/%dK (%2d%%)", floor(p.vdp_avg / 1000), floor(vdp_cap / 1000), v_pct)
