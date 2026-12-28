@@ -21,8 +21,17 @@ local SC_MAX_SPEED     = 1200000.0
 
 function M.toggle_supercruise(state)
     if state.phase ~= "PLAY" or state.map_open then return end
+    if (state._sc_cd or 0) > 0 then return end
+    state._sc_cd = 0.25
     state.supercruise = not state.supercruise
     if state.supercruise then
+        local nav_tgt = state.nav_list and state.nav_list[state.nav_idx]
+        if state.cruise_assist and nav_tgt then
+            local dx, dy, dz = nav_tgt.x - state.px, nav_tgt.y - state.py, nav_tgt.z - state.pz
+            if math.sqrt(dx * dx + dy * dy + dz * dz) < 2000.0 then
+                state.cruise_assist = false
+            end
+        end
         state.sc_throttle = math.max(0.50, state.sc_throttle or 0.85)
         state.cur_speed = math.max(MAX_SUB_SPEED, state.cur_speed or MAX_SUB_SPEED)
         state.msg = "FRAMESHIFT SUPERCRUISE ENGAGED"
@@ -59,6 +68,7 @@ end
 function M.step_sim(state, dt)
     state.time = state.time + dt
     if state.msg_t > 0 then state.msg_t = math.max(0, state.msg_t - dt) end
+    if (state._sc_cd or 0) > 0 then state._sc_cd = math.max(0, state._sc_cd - dt) end
     if state.phase ~= "PLAY" then return end
 
     if state.warp_t > 0 then
