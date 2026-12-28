@@ -3,11 +3,28 @@
 -- Path: user://astra/main.lua
 -- =============================================================================
 local MOD_CACHE = {}
+local BASE_DIR = nil
+if _G.debug and _G.debug.getinfo then
+    local src = _G.debug.getinfo(1, "S").source
+    if type(src) == "string" then
+        local clean = src:gsub("^@", "")
+        local dir = clean:match("^([a-zA-Z0-9_%-]+://.*/)[^/]+$")
+        if dir then BASE_DIR = dir end
+    end
+end
+if not BASE_DIR and _G.app and _G.app.current_sapp and _G.app.current_sapp() then
+    BASE_DIR = "cart://"
+end
+_G._astra_base_dir = BASE_DIR or "user://astra/"
+
 local function load_mod(name)
     if MOD_CACHE[name] ~= nil then return MOD_CACHE[name] end
     local rel = name:match("%.[^/]+$") and name or (name .. ".lua")
     local fs = _G.fs
-    local p = "user://astra/" .. rel
+    local p = _G._astra_base_dir .. rel
+    if not (fs and fs.exists and fs.exists(p)) then
+        p = "user://astra/" .. rel
+    end
     if fs and fs.exists and fs.read and fs.exists(p) then
         local src = fs.read(p)
         if src then

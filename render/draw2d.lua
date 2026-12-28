@@ -344,21 +344,47 @@ local function get_vram_tex(key, png_name)
 
     local fs = _G.fs
     local try_paths = {}
-    local user_p = "user://astra/assets/textures/" .. png_name
-    if fs and fs.exists and fs.exists(user_p) then
-        try_paths[#try_paths + 1] = user_p
-    end
-    try_paths[#try_paths + 1] = "assets/textures/" .. png_name
-
-    local last_err = "NONE"
-    for _, p in ipairs(try_paths) do
-        local ok, tid, err = pcall(vdp.load_texture, p)
-        if ok and tid then
-            VRAM_TEX[key] = tid
-            LAST_3D_STATUS = "OK:" .. tostring(tid)
-            return tid
+    local function add_candidate(p)
+        if p and p:find("://", 1, true) then
+            try_paths[#try_paths + 1] = p
         end
-        last_err = tostring(err or tid or "nil")
+    end
+
+    if _G._astra_base_dir then
+        add_candidate(_G._astra_base_dir .. "assets/textures/" .. png_name)
+    end
+    add_candidate("cart://assets/textures/" .. png_name)
+    add_candidate("user://Astra/assets/textures/" .. png_name)
+    add_candidate("user://astra/assets/textures/" .. png_name)
+    add_candidate("user://Desktop/Astra/assets/textures/" .. png_name)
+    add_candidate("user://Desktop/astra/assets/textures/" .. png_name)
+    add_candidate("user://assets/textures/" .. png_name)
+    add_candidate("rom://astra/assets/textures/" .. png_name)
+
+    if fs and fs.list then
+        local ok_l, entries = pcall(fs.list, "user://")
+        if ok_l and type(entries) == "table" then
+            for _, entry in ipairs(entries) do
+                local name = type(entry) == "table" and (entry.name or entry.path) or tostring(entry)
+                name = name:gsub("/$", "")
+                if name ~= "" and name ~= "." and name ~= ".." then
+                    add_candidate("user://" .. name .. "/assets/textures/" .. png_name)
+                end
+            end
+        end
+    end
+
+    local last_err = "NOT_FOUND"
+    for _, p in ipairs(try_paths) do
+        if not (fs and fs.exists) or fs.exists(p) then
+            local ok, tid, err = pcall(vdp.load_texture, p)
+            if ok and tid then
+                VRAM_TEX[key] = tid
+                LAST_3D_STATUS = "OK:" .. tostring(tid)
+                return tid
+            end
+            last_err = tostring(err or tid or "nil")
+        end
     end
     LAST_3D_STATUS = "ERR:" .. last_err:sub(1, 18)
     VRAM_TEX[key] = false
