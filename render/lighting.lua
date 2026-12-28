@@ -115,7 +115,7 @@ function M.planet_face_shade(vx_l, vy_l, vz_l, nnx, nny, nnz, slx, sly, slz, has
     end
 
     local dither = M.bayer_offset(dither_idx or 0)
-    local base_band = (ndotl > 0.55) and 6 or 5
+    local base_band = 5
     -- Map ndotl in [-0.35 .. 0.45] -> shadow opacity [14 .. 0]
     if ndotl >= 0.45 then
         return base_band, 0
