@@ -118,14 +118,20 @@ local TITLE_STARS = nil
 local function ensure_title_stars()
     if TITLE_STARS then return TITLE_STARS end
     TITLE_STARS = {}
-    local cols = { pal.COL_SLATE_3, pal.COL_SILVER, pal.COL_CYAN, pal.COL_GOLD }
+    local cols = { pal.COL_SLATE_2, pal.COL_SLATE_3, pal.COL_SILVER, pal.COL_CYAN, pal.COL_GOLD }
     local s = 1337
-    for i = 1, 48 do
+    for i = 1, 64 do
         s = (s * 1103515245 + 12345) % 2147483648
-        local x = s % 240
+        local x = s % 720
         s = (s * 1103515245 + 12345) % 2147483648
-        local y = s % 144
-        TITLE_STARS[i] = { x = x, y = y, spd = 1.5 + (i % 4) * 1.2, col = cols[(i % #cols) + 1] }
+        local y = s % 432
+        local layer = (i % 3) + 1
+        TITLE_STARS[i] = {
+            x = x, y = y,
+            spd = 24.0 + layer * 28.0,
+            sz = (layer == 3) and 2 or 1,
+            col = cols[(i % #cols) + 1],
+        }
     end
     return TITLE_STARS
 end
@@ -136,17 +142,16 @@ function M.draw_title_scene(state, cx, cy, cw, ch)
     vdp.clear_rect(cx, cy, cw, ch, 2)
     local p1_x0, p1_y0 = max(0, floor(cx / 3)), max(0, floor(cy / 3))
     local p1_x1, p1_y1 = min(239, math.ceil((cx + cw) / 3) - 1), min(143, math.ceil((cy + ch) / 3) - 1)
-    local p1_w, p1_h = max(1, p1_x1 - p1_x0 + 1), max(1, p1_y1 - p1_y0 + 1)
-    vdp.fill_rect(p1_x0, p1_y0, p1_w, p1_h, pal.COL_BLACK, 1)
+    vdp.fill_rect(p1_x0, p1_y0, max(1, p1_x1 - p1_x0 + 1), max(1, p1_y1 - p1_y0 + 1), pal.COL_BLACK, 1)
 
     local t = (state.time or 0)
     local stars = ensure_title_stars()
-    local set_px = vdp.set_plane1_pixel
+    local fill = vdp.fill_rect
     for i = 1, #stars do
         local st = stars[i]
-        local sx = p1_x0 + floor((st.x - t * st.spd) % p1_w)
-        local sy = p1_y0 + (st.y % p1_h)
-        set_px(sx, sy, st.col)
+        local sx = cx + floor((st.x - t * st.spd) % cw)
+        local sy = cy + (st.y % ch)
+        fill(sx, sy, st.sz, 1, st.col, 2)
     end
 
     M.draw(state, cx, cy, cw, ch)

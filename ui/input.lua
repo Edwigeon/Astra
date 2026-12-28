@@ -293,6 +293,9 @@ function M.update_mouse_flight(state, cx, cy, cw, ch)
     state.mouse_yaw = curve(state.mouse_nx)
     local pitch_v = curve(state.mouse_ny)
     state.mouse_pitch = st.invert_pitch and -pitch_v or pitch_v
+    if input.pointer_down and input.pointer_down("LEFT") then
+        state.k_fire = 0.04
+    end
 end
 
 function M.poll_gamepad(state)
@@ -302,14 +305,6 @@ function M.poll_gamepad(state)
     local mode = st.control_mode or (st.gamepad and "GAMEPAD" or "MOUSE")
 
     if mode ~= "GAMEPAD" then
-        if state.phase == "PLAY" and not state.map_open and not state.help_open then
-            local binds = st.binds or ctrl.DEFAULT_BINDS
-            if binds.pitch_up == "up" and input.button_down("UP") then state.k_pu, state.k_pu_lvl = 0.04, 1.0 end
-            if binds.pitch_down == "down" and input.button_down("DOWN") then state.k_pd, state.k_pd_lvl = 0.04, 1.0 end
-            if binds.yaw_left == "left" and input.button_down("LEFT") then state.k_yl, state.k_yl_lvl = 0.04, 1.0 end
-            if binds.yaw_right == "right" and input.button_down("RIGHT") then state.k_yr, state.k_yr_lvl = 0.04, 1.0 end
-            if binds.fire == "space" and input.button_down("A") then state.k_fire = 0.04 end
-        end
         return
     end
 

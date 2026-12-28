@@ -258,11 +258,10 @@ function M.enter_system(state, sys_id)
             local dl = math.sqrt(dx * dx + dz * dz)
             if dl > 1.0 then nx, nz = dx / dl, dz / dl end
         end
-        local tx, tz = -nz, nx
-        local spawn_d = 90.0
-        state.px = st1.x + nx * 48.0 + tx * 76.0
+        local spawn_d = 85.0
+        state.px = st1.x + nx * spawn_d
         state.py = st1.y
-        state.pz = st1.z + nz * 48.0 + tz * 76.0
+        state.pz = st1.z + nz * spawn_d
         local fdx, fdy, fdz = st1.x - state.px, st1.y - state.py, st1.z - state.pz
         local fl = math.sqrt(fdx * fdx + fdy * fdy + fdz * fdz)
         if fl > 1e-4 then

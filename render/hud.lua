@@ -170,7 +170,7 @@ function M.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_
         elseif state.cruise_assist then
             line3, line3_col = "CRUISE: ACTIVE", pal.COL_VERDANT_3
         elseif state.supercruise and nd < 2500 then
-            line3, line3_col = "DROP READY [TAB]", pal.COL_GOLD
+            line3, line3_col = "DROP READY [B]", pal.COL_GOLD
         elseif state.supercruise then
             line3, line3_col = "BRK:" .. draw2d.fmt_dist(state.stop_dist or 0), pal.COL_SILVER
         elseif nd < 120 then
