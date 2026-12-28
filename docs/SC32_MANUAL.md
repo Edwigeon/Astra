@@ -12,7 +12,8 @@
    - [1.1 Execution Modes: Cartridge Mode vs Olympus OS Mode](#11-execution-modes-cartridge-mode-vs-olympus-os-mode)
    - [1.2 Host Binary CLI & Runtime Configuration (`sc32`)](#12-host-binary-cli--runtime-configuration-sc32)
    - [1.3 Host Controls, Hotkeys & Recovery Keys](#13-host-controls-hotkeys--recovery-keys)
-   - [1.4 Firmware, 5-Stage POST, BIOS Setup & Kernel Panic (RSOD)](#14-firmware-5-stage-post-bios-setup--kernel-panic-rsod)
+   - [1.4 Host System Requirements](#14-host-system-requirements)
+   - [1.5 Firmware, 5-Stage POST, BIOS Setup & Kernel Panic (RSOD)](#15-firmware-5-stage-post-bios-setup--kernel-panic-rsod)
 2. [Hardware Specification](#2-hardware-specification)
    - [2.1 Master Clock, Dual-Rate Scheduler & Unified Cycle Metering](#21-master-clock-dual-rate-scheduler--unified-cycle-metering)
    - [2.2 Physical Memory Map, Bus Rules & MMIO Registers](#22-physical-memory-map-bus-rules--mmio-registers)
@@ -26,7 +27,7 @@
    - [3.1 Kernel Services, Capabilities & Quotas (`sc32-services`)](#31-kernel-services-capabilities--quotas-sc32-services)
    - [3.2 Virtual Filesystem (`sc32-fs`)](#32-virtual-filesystem-sc32-fs)
    - [3.3 Virtual Terminal (`sc32-term`) & Shell (`rom://bin/sh.lua`)](#33-virtual-terminal-sc32-term--shell-rombinshlua)
-   - [3.4 Asynchronous Networking, WebEngine & Host Git Bridge](#34-asynchronous-networking-webengine--host-git-bridge)
+   - [3.4 Asynchronous Networking & Host Git Bridge](#34-asynchronous-networking--host-git-bridge)
    - [3.5 Process Lifecycle & IPC (`sc32-app`)](#35-process-lifecycle--ipc-sc32-app)
    - [3.6 Olympus Desktop, Configuration & Application Suite](#36-olympus-desktop-configuration--application-suite)
 4. [Lua 5.4.6 API Reference](#4-lua-546-api-reference)
@@ -36,7 +37,7 @@
    - [4.4 `audio` — Synth, Sequencer & PCM](#44-audio--synth-sequencer--pcm)
    - [4.5 `fs` — Virtual Filesystem](#45-fs--virtual-filesystem)
    - [4.6 `sys` — System, Memory, Packaging & Clipboard](#46-sys--system-memory-packaging--clipboard)
-   - [4.7 `term`, `proc`, `ipc`, `net`, `web`, `git`](#47-term-proc-ipc-net-web-git)
+   - [4.7 `term`, `proc`, `ipc`, `net`, `git`](#47-term-proc-ipc-net-git)
    - [4.8 `world` (`map`), `entity` (`scp`), `storage` (`project`), `memory`, `media`, `dbg`](#48-world-map-entity-scp-storage-project-memory-media-dbg)
    - [4.9 Embedded ROM Libraries (`std.lua` & `ui.lua`)](#49-embedded-rom-libraries-stdlua--uilua)
 5. [Development Guide & Verified Implementation Examples](#5-development-guide--verified-implementation-examples)
@@ -52,7 +53,7 @@
 
 ## 1. System Overview & Architecture
 
-The **Saturnus Cosmos (SC-32)** is a fixed-specification 32-bit virtual workstation and game console implemented across 11 Rust workspace crates (`sc32-core`, `sc32-vdp`, `sc32-apu`, `sc32-input`, `sc32-fs`, `sc32-services`, `sc32-app`, `sc32-term`, `sc32-net`, `sc32-scart`, `sc32-script`) executing guest software inside a metered, sandboxed **Lua 5.4.6** virtual machine. The compiled `sc32` host executable embeds the Lua 5.4.6 runtime, all hardware emulators, and all 65 `rom://` firmware/OS assets, while optional host bridges (`web.*`, `git.*`, `media.*` transcoding) invoke host-installed `chromium`/`edge`, `git`, and `ffmpeg` binaries when available.
+The **Saturnus Cosmos (SC-32)** is a fixed-specification 32-bit virtual workstation and game console implemented across 11 Rust workspace crates (`sc32-core`, `sc32-vdp`, `sc32-apu`, `sc32-input`, `sc32-fs`, `sc32-services`, `sc32-app`, `sc32-term`, `sc32-net`, `sc32-scart`, `sc32-script`) executing guest software inside a metered, sandboxed **Lua 5.4.6** virtual machine. The compiled `sc32` host executable embeds the Lua 5.4.6 runtime, all hardware emulators, and all 74 `rom://` firmware/OS assets, and when built with `--features bundle-tools` also embeds LGPL `ffmpeg`/`ffprobe` and `MinGit` (self-extracted once on first launch); otherwise optional host bridges (`git.*`, `media.*` transcoding) invoke adjacent `tools/` or host-installed `git` and `ffmpeg` binaries when available.
 
 ```
 +-----------------------------------------------------------------------------------+
@@ -82,7 +83,7 @@ SC-32 boots into one of two distinct runtime environments (`ConsoleState::Runnin
 | **`vdp`, `input`, `audio`, `memory`, `entity`, `sys`** | Bound | Bound |
 | **`world` / `map` (SCP Chunks)** | **Bound** (with auto-loaded `world_tiles.tile`) | Not bound (`nil`/no-op fallbacks) |
 | **`storage` / `project` (NVRAM)** | **Bound** (`4 MiB` per `game_id`) | Not bound (use `fs.*` on `user://` instead) |
-| **`fs`, `net`, `web`, `term`, `proc`, `ipc`, `git`, `media`, `dbg`** | Not bound (`vfs` is null; `vdp.load_texture` requires VFS) | **Bound** (`rom://`, `ram://`, `user://`, `sys://`) |
+| **`fs`, `net`, `term`, `proc`, `ipc`, `git`, `media`, `dbg`** | Not bound (`vfs` is null; `vdp.load_texture` requires VFS) | **Bound** (`rom://`, `ram://`, `user://`, `sys://`) |
 | **Sprite Sheet Auto-Load** | `/game/data/sprites/bit_sprites.sprt` or `/data/sprites/bit_sprites.sprt` | Not auto-loaded |
 | **Tile Bank Auto-Load** | `/game/data/tiles/world_tiles.tile`, `/data/tiles/world_tiles.tile`, or `TILE` | Not auto-loaded |
 | **Fault Behavior** | Runtime error or cycle exhaustion triggers **RSOD Kernel Panic** | Logged to boot log; isolated child VMs transition to `Crashed` |
@@ -119,7 +120,7 @@ If no positional `<path>` is provided, `sc32` auto-searches `sanctum.scart`, `..
 
 | Shortcut / Input | Scope | Action |
 | :--- | :--- | :--- |
-| `[F1]` | Global | Toggle Host Shortcuts Guide overlay (`300` frames / `5 s` at 60 FPS; in `--gpu` mode requires F3 overlay to display during direct scanout). |
+| `[F1]` | Global | Toggle Host Shortcuts Guide overlay (`300` frames / `5 s` at 60 FPS; works in both CPU and `--gpu` modes). |
 | `[F3]` | Global | Toggle Host System Monitor telemetry overlay (tick/frame times, cycles, heap, audio, backend, SCP/NVRAM stats). |
 | `[F9]` | Global | Capture pixel-accurate `720 × 432` PNG screenshot to `user://screenshots/` (plays `"spark"` chime at `1200 Hz`). |
 | `[F11]` / `[Alt+Enter]` | Global | Toggle Borderless Fullscreen. When OS terminal is hidden, `[F11]` also forwards `'f11'` to `ui.handle_key`. |
@@ -130,7 +131,19 @@ If no positional `<path>` is provided, `sc32` auto-searches `sanctum.scart`, `..
 | `[Enter]` / `[Esc]` / `Start` | On POST Halt / RSOD Panic | Trigger VM Soft Reboot. |
 | `[Ctrl+C]` | OS Terminal Visible | Clears line editor, prints `^C`, calls `engine.interrupt()` and `sh.interrupt()` (kills user tasks and pending HTTP/git jobs). |
 
-### 1.4 Firmware, 5-Stage POST, BIOS Setup & Kernel Panic (RSOD)
+### 1.4 Host System Requirements
+
+| Component | Minimum (Cartridge Mode & Local Olympus OS) | Recommended (Full Olympus Workstation: 3D, Apollo, Media) |
+| :--- | :--- | :--- |
+| **OS** | Windows 10/11 (64-bit), Linux (X11/Wayland + ALSA + libudev), or macOS 12+ | Windows 11, modern Linux (Mesa 22+ / NVIDIA / AMD), or macOS 13+ |
+| **CPU** | Dual-core 64-bit x86_64 or ARM64, `>= 2.0 GHz` (single-thread 60 Hz / `16.67 ms` step) | Quad-core+ x86_64 or ARM64, `>= 3.0 GHz` boost (software 3D + `ffmpeg` transcoding) |
+| **Host RAM** | **256 MiB free** (512 MiB system) — core RSS `~80–160 MiB` (`32 MiB` SysRAM + `~30 MiB` OS Lua heap + GL) | **512 MiB+ free** (1 GiB+ system) — accommodates `user://` workspace apps & `ffmpeg` (`30–120 MiB`) |
+| **GPU / OpenGL** | **OpenGL 3.0** / ES 3.0 for CPU mode (`~1.2 MiB` VRAM); **OpenGL 3.3 Core** for `--gpu` (`~4.5 MiB` VRAM, 0× MSAA) | OpenGL 3.3+ / 4.x hardware GPU (`~32 MiB` VRAM headroom) |
+| **Audio** | Optional (falls back to headless sink); `cpal` DAC supporting `F32`, `I16`, `I32`, or `U16` | Stereo WASAPI / ALSA / CoreAudio DAC (44.1 / 48 kHz) |
+| **Disk Space** | **50 MB free** (`~10.3 MB` standard or `~115.8 MB` bundled release executable + up to `4 MiB` NVRAM/cart) | **500 MB+ free** (unpacked bundled tools `~287 MB` in `%LOCALAPPDATA%\sc32\tools\`, `user://` workspace, Git repos, media cache) |
+| **Optional Host Tools** | None required (`--features bundle-tools` self-extracts LGPL `ffmpeg`/`ffprobe` + `MinGit` on first launch; native `.simg`/`.svid`/`.lpsq` need no tools) | `ffmpeg` + `ffprobe` (`media.*`), `git` (`git.*`) — resolved via `SC32_FFMPEG_BIN` / `SC32_GIT_BIN`, `<exe_dir>/tools/`, or `PATH` |
+
+### 1.5 Firmware, 5-Stage POST, BIOS Setup & Kernel Panic (RSOD)
 
 - **Boot Entry & 5-Stage Progressive POST:** `HostRuntime` enters `PostChecking` at Stage `0` (advancing substeps every `4` ticks unless `quick_boot = true`):
   - **Stage 0 — SysRAM (16 substeps):** Verifies the **Cartridge Mode** POST ceiling (`BiosConfig::lua_heap_ceiling <= 8 MiB` (`LUA_HEAP_MAX_CEILING`, default `4 MiB`) and `lua_heap_ceiling + 24 MiB <= 32 MiB`), then pattern-tests 16 × `2 MiB` banks (`0xAA`, `0x55`, address hash, zero-clear). *(Olympus OS Mode allocates its `30 MiB` workstation Lua heap post-boot inside `start_operating_system()` rather than via `BiosConfig`.)*
@@ -232,7 +245,7 @@ Unmapped gaps (`0x02C0_0000..0x02FF_FFFF` and `0x0640_0000..0xFEFF_FFFF`) fault 
 
 #### Bus Rules, SystemRam Allocator & Lua Heap Ceilings
 - **Endianness & Alignment:** Little-endian. `Byte` (1 B) unaligned; `HalfWord` (2 B) requires `addr & 1 == 0`; `Word` (4 B) requires `addr & 3 == 0`. Fault check order: `MisalignedAccess` → `UnmappedAddress` → `ReadOnlyViolation` → `PrivilegeViolation`.
-- **Lua `memory.*` Bridge:** Scoped strictly to Application Working SysRAM (`0x0020_0000 .. 0x01FF_FFFF`). `memory.allocate(size)` uses a 4-byte-aligned bump allocator (`(size + 3) & !3`); `memory.free(handle)` marks the record inactive (double-free errors; bump pointer is not compacted).
+- **Lua `memory.*` Bridge:** Scoped strictly to Application Working SysRAM (`0x0020_0000 .. 0x01FF_FFFF`). `memory.allocate(size)` uses a 4-byte-aligned allocator (`(size + 3) & !3`) with a coalescing free-list; `memory.free(handle)` marks the record inactive (double-free errors) and returns the block to the free-list, rewinding `heap_bump` when the top block is freed.
 - **Lua Heap Ceilings & GC:** Enforced by custom C allocator (`sc32_lua_alloc`, triggering `LUA_ERRMEM` on breach) with Lua 5.4 Generational GC (`minormul = 15`, `majormul = 25`):
   - **Cartridge Mode VM:** `4 MiB` (`DEFAULT_LUA_HEAP_LIMIT = 4,194,304 B`; validated during POST Stage 0 up to `8 MiB`)
   - **Olympus OS Workstation VM:** `30 MiB` (`OS_HEAP_LIMIT = 31,457,280 B`; allocated post-boot by `start_operating_system()` rather than the Cartridge POST check)
@@ -270,7 +283,7 @@ All VRAM planes store **8-bit S144 palette indices (`0..143`)**. Index `0` is an
 | :--- | :--- | :--- | :--- |
 | **Plane 1** (`WorldPlane`) | `240 × 144` (3× upscaled) | 8-bit S144, unmasked, Double-Buffered (`front` + `back`), init `40` | `69,120 B` (`67.5 KiB`) |
 | **Plane 2** (`DetailPlane`) | `720 × 432` | 8-bit S144 (`311,040 B`) + 1-bit mask (`38,880 B`), Double-Buffered (`front` + `back`) | `699,840 B` (`~683.4 KiB` total; `349,920 B` / buf) |
-| **Plane 3** (`InterfacePlane`) | `720 × 432` | 8-bit S144 + 1-bit mask, Immediate (`buffer` sampled directly; secondary `back` allocated) | `699,840 B` (`~683.4 KiB` total; `349,920 B` / buf) |
+| **Plane 3** (`InterfacePlane`) | `720 × 432` | 8-bit S144 + 1-bit mask, Immediate single-buffered (`buffer` sampled directly) | `349,920 B` (`~341.7 KiB`) |
 | **Plane 1 Z-Buffer** | `240 × 144` | `u16` monotonic depth (cleared to `0xFFFF` / `65535`) | `69,120 B` (`67.5 KiB`) |
 | **Plane 2 Z-Buffer** | `720 × 432` | `u16` monotonic depth (cleared to `0xFFFF` / `65535`) | `622,080 B` (`607.5 KiB`) |
 | **Resident Tile Bank** | Up to `2,048` tiles (`12×12` def or `16×16`) | 8-bit S144 + 1-bit mask (`tile 0` = empty void) | Up to `~324 KiB` (`12×12`) or `~576 KiB` (`16×16`); `1 MiB` bus window |
@@ -332,7 +345,7 @@ Each presented frame runs `VdpMemory::swap_all()` (copying `Plane 1 back → fro
 
 ### 2.5 Lanthorn-PSG Audio Processing Unit (APU)
 
-- **Sample Rate & Format:** `22,050 Hz` (`SAMPLE_RATE = 22050.0`, `NYQUIST_FREQ = 11,025 Hz`), internal stereo `f32` mixed to interleaved 16-bit signed stereo (`i16`). Host output bridges via a lock-free `4,096`-frame SPSC ring buffer (`~186 ms`, target latency `551` frames / `~25 ms`) with an adaptive linear resampler (`±0.05%` drift compensation).
+- **Sample Rate & Format:** `22,050 Hz` (`SAMPLE_RATE = 22050.0`, `NYQUIST_FREQ = 11,025 Hz`), internal stereo `f32` mixed to interleaved 16-bit signed stereo (`i16`). Host output bridges via a cache-line-padded lock-free `4,096`-frame SPSC ring buffer (`~186 ms`, target latency `551` frames / `~25 ms`) with batched consumer atomics and an adaptive linear resampler (`±0.05%` drift compensation) supporting `F32`, `I16`, `I32`, and `U16` DACs.
 - **8 Identical Dual-Oscillator PSG Voices (`NUM_VOICES = 8`):**
   - **Voices `0..5` (6 channels):** Music / Sequencer (`music_volume`, paused by `audio.pause_music()`).
   - **Voices `6..7` (2 channels):** SFX (`sfx_volume`) with priority-aware voice stealing (`priority: 0..255`; prefers idle voice `6` then `7`, steals lower priority or alternates round-robin on tie; rejects if lower priority than both active voices).
@@ -431,7 +444,7 @@ Little-endian archive up to **`32 MiB`** total (`MAX_SECTION_COUNT = 4,096`, `MA
 
 | Drive | Backend | Access | Mapping & Notes |
 | :--- | :--- | :--- | :--- |
-| `rom://` | `RomBackend` | Read-Only | Compile-time embedded firmware (`etc/`, `lib/`, `bin/`, `apps/`, `doc/`, `cursors/`, `icons/`, `wallpapers/` — 65 embedded files) |
+| `rom://` | `RomBackend` | Read-Only | Compile-time embedded firmware (`etc/`, `lib/`, `bin/`, `apps/`, `doc/`, `cursors/`, `icons/`, `wallpapers/` — 74 embedded files) |
 | `sys://` | `HostDirectoryBackend` | Read-Only | `<working_dir>/system/` |
 | `user://` | `HostDirectoryBackend` | Read/Write | `<working_dir>/user/` (`Desktop/`, `apps/`, `downloads/`, `screenshots/`, `.config/`, `.trash/`) |
 | `ram://` | `RamBackend` | Read/Write | Volatile in-memory scratch disk (used by image transcode cache `ram://.cache/images/`; bounded by client storage quota) |
@@ -458,15 +471,14 @@ Little-endian archive up to **`32 MiB`** total (`MAX_SECTION_COUNT = 4,096`, `MA
   - **Apps, Converters & Network (12):** `run <script.lua|app.sapp> [args...]`, `fetch <url>`, `edit <file>`, `sysmon`, `player [file]`, `play [file]` (alias), `imgconv <src> <dst> [--plane 1|2] [--mode ...] [--no-dither] [--no-compress]`, `vidconv <src> <dst.svid> [--width 240] [--height 135] [--fps 20] [--rate 22050] [--audio adpcm|ogg|pcm] [--no-dither]`, `audconv <src> <dst> [--rate 22050] [--tps 60]`, `git <cmd> [args...]`, `desktop`, `pack <file.lua|dir> [out.sapp] [title]`.
   - *(Note: `diag` appears in `help` text, but has no registered command handler in `cmds_sys.lua`.)*
 
-### 3.4 Asynchronous Networking, WebEngine & Host Git Bridge
+### 3.4 Asynchronous Networking & Host Git Bridge
 
 - **`sc32-net`:**
   - **DNS:** Synchronous `net.resolve` with `300 s` TTL cache (`Capability::NetConnect`).
   - **HTTP/HTTPS (`ureq`):** Async via `AsyncIoService`, default timeout `10,000 ms` (`timeout_ticks = ceil(timeout_ms * 60 / 1000)` = `600` ticks at `60 Hz`), max `5` redirects, `16 MiB` response body cap (`MAX_HTTP_BODY_BYTES`), non-2xx responses return normally with `status`. Charset transcoding (UTF-8 / ISO-8859-1 / Windows-1252) exposed via `net.transcode`.
   - **UDP:** Non-blocking sockets (`4,096 B` receive buffer). Ephemeral bind (`*:0`) requires `NetConnect`; explicit ports require `NetListen`.
   - **TCP:** Implemented in Rust `sc32-net`, intentionally **not** exposed to Lua `net.*`.
-- **WebEngine (`web.*`):** Spawns a headless Chromium-family browser (`override_path` / `SC32_BROWSER_BIN` / Chrome, Edge, Brave, Chromium on `PATH` or standard OS install paths) over pure-Rust WebSocket Chrome DevTools Protocol (CDP). Streams JPEG screencasts (`quality: 82`, cached as `.simg` per `frame_seq`) and taps `AudioContext`/`HTMLMediaElement` audio via `ScriptProcessorNode` resampled to **`11,025 Hz` stereo `i16 LE` PCM** (`65,536 B` queue cap, `~1.48 s`). Requires `NetConnect` and 1 open handle.
-- **Host Git Bridge (`git.*`):** Invokes host `git` confined to host-backed drives (`user://` RW; `sys://` RO allowing only read-only subcommands: `blame`, `cat-file`, `describe`, `diff`, `help`, `log`, `ls-files`, `ls-tree`, `rev-parse`, `shortlog`, `show`, `status`, `version`, single-arg `branch`). Isolates with `GIT_CEILING_DIRECTORIES`, `GIT_TERMINAL_PROMPT=0`, `GIT_PAGER=cat`, `GIT_EDITOR=true`, `-c color.ui=never`, and supplies fallback identity `SC-32 User <user@sc32.workstation>` when unconfigured. `git.spawn` auto-injects `--progress` for `clone`/`fetch`/`pull`/`push`.
+- **Host Git Bridge (`git.*`):** Resolves `git` via `SC32_GIT_BIN` / `GIT_PATH`, `<exe_dir>` / `<exe_dir>/tools/mingit/cmd/git` (including the `--features bundle-tools` first-launch cache), `PATH`, or standard install paths, and confines execution to host-backed drives (`user://` RW; `sys://` RO allowing only read-only subcommands: `blame`, `cat-file`, `describe`, `diff`, `help`, `log`, `ls-files`, `ls-tree`, `rev-parse`, `shortlog`, `show`, `status`, `version`, single-arg `branch`). Isolates with `GIT_CEILING_DIRECTORIES`, `GIT_TERMINAL_PROMPT=0`, `GIT_PAGER=cat`, `GIT_EDITOR=true`, `-c color.ui=never`, and supplies fallback identity `SC-32 User <user@sc32.workstation>` when unconfigured. `git.spawn` auto-injects `--progress` for `clone`/`fetch`/`pull`/`push`.
 
 ### 3.5 Process Lifecycle & IPC (`sc32-app`)
 
@@ -488,9 +500,9 @@ Little-endian archive up to **`32 MiB`** total (`MAX_SECTION_COUNT = 4,096`, `MA
 | **Clio Editor** | `rom://apps/edit.sapp` | `system.edit` | Code/text editor with syntax highlighting, `dbg.*` coroutine debugger, `.sapp` packer |
 | **Iris Studio** | `rom://apps/iris.sapp` | `system.iris` | Pixel art, sprite & frame-animation studio (`.simg` / `.png` export) |
 | **Helios Viewer** | `rom://apps/imgview.sapp` | `system.imgview` | Standalone image & `.simg` viewer (zoom/pan, sibling nav, convert, set wallpaper, trash) |
-| **Apollo Browser** | `rom://apps/browser.sapp` | `system.browser` | Multi-tab browser (DuckDuckGo, Wikipedia, Readability, WebEngine, offline HTML+asset saving) |
+| **Apollo Browser** | `rom://apps/browser.sapp` | `system.browser` | Multi-tab retro browser (DuckDuckGo, `wiki://` Wikipedia reader, multi-source Photo Search: Web Photos/Openverse/NASA/Commons/Archive, Readability, offline HTML+asset saving) |
 | **Orpheus Player** | `rom://apps/player.sapp` | `system.player` | `.svid`/ffmpeg video, `.wav`/`.mp3`/`.ogg` audio, `.lpsq`/`.mid` music player |
-| **Argus Monitor** | `rom://apps/sysmon.sapp` | `system.sysmon` | Process/task manager, 2×2 EMA-averaged hardware telemetry (`CPU 36 MHz`, `Memory 32 MiB`, `VDP 24 MHz`, `SCP 15 MHz`), top-bar widget config |
+| **Argus Monitor** | `rom://apps/sysmon.sapp` | `system.sysmon` | Process/task manager, 2×2 hardware telemetry (`CPU 36 MHz`, `VDP 24 MHz`, `SCP 15 MHz` EMA-smoothed; instantaneous `Memory 32 MiB`), top-bar widget config |
 | **Athena Settings** | `rom://apps/settings.sapp` | `system.settings` | Display, font, audio, input, and wallpaper settings |
 | **Pythagoras Calc** | `rom://apps/calc.sapp` | `system.calc` | Desktop calculator |
 | **Pulsar Pong** | `rom://apps/pong.sapp` | `system.pong` | Arcade cyber-synth Pong game (with embedded `/icon.simg` & `rom://icons/pong.simg`) |
@@ -506,7 +518,7 @@ Little-endian archive up to **`32 MiB`** total (`MAX_SECTION_COUNT = 4,096`, `MA
   kind=app
   ```
   (`kind`: `link`, `app`, `browser`, `term`, `folder`, `file`).
-- **Configuration Files (`user://.config/`):** `wallpaper.path`, `wallpaper.mode` (`cover|fit|tile|stretch|clip`), `desktop_icons.pos`, `desktop_seeded_v6`, `trash.meta`, `font.mode` (`ui|bios`), `clock.cfg`, `audio.cfg`, `input.cfg`, `topbar_sysmon.cfg`, `files.show_hidden`, `files.view_mode`, `bookmarks.txt`, `browser_history.txt`, `apollo_weather.json`, `apollo_search.json`, `host_browser.path`.
+- **Configuration Files (`user://.config/`):** `wallpaper.path`, `wallpaper.mode` (`cover|fit|tile|stretch|clip`), `desktop_icons.pos`, `desktop_seeded_v6`, `trash.meta`, `font.mode` (`ui|bios`), `clock.cfg`, `audio.cfg`, `input.cfg`, `topbar_sysmon.cfg`, `files.show_hidden`, `files.view_mode`, `bookmarks.txt`, `browser_history.txt`, `apollo_weather.json`.
 
 ---
 
@@ -531,7 +543,7 @@ Little-endian archive up to **`32 MiB`** total (`MAX_SECTION_COUNT = 4,096`, `MA
   - `entity` = `scp` = `sc32.entity` = `sc32.scp`
   - `storage` = `project` = `sc32.storage` = `sc32.project`
   - `memory` = `sc32.memory` | `fs` = `sc32.fs` | `sys` = `sc32.sys` | `term` = `sc32.term`
-  - `proc` = `sc32.proc` | `ipc` = `sc32.ipc` | `net` = `sc32.net` | `web` = `sc32.web` | `git` = `sc32.git` | `media` = `sc32.media` | `dbg` = `sc32.dbg`
+  - `proc` = `sc32.proc` | `ipc` = `sc32.ipc` | `net` = `sc32.net` | `git` = `sc32.git` | `media` = `sc32.media` | `dbg` = `sc32.dbg`
   - Legacy top-level helpers also aliased directly on `sc32.*`: `get_cycles_remaining`, `get_memory_used`, `button_down`, `pointer_pos`, `draw_text`, `set_font`, `get_font`, `fill_rect`, `fill_rect_dither`, `draw_rect`, `clear_rect`, `draw_panel`, `set_clip`, `clear_clip`, `draw_sprite`, `draw_image`, `draw_thumbnail`, `draw_image_rect`, `draw_cursor`, `save_image`, `convert_image`.
 
 ### 4.2 `vdp` (`gfx`) — Graphics, Palette, 2D, Video & 3D Rasterizer
@@ -678,7 +690,7 @@ Available in Olympus OS mode (binary-safe `read`/`write`/`append`). Enforces `Fs
 | `sys.sapp_info` | `(path)` | `{ id, title, author, version, entry, description, has_icon }` or `(nil, err)` |
 | `sys.get_clipboard` / `set_clipboard` | `()` / `(text)` | `string` / `bool` |
 
-### 4.7 `term`, `proc`, `ipc`, `net`, `web`, `git`
+### 4.7 `term`, `proc`, `ipc`, `net`, `git`
 
 - **`term`:** `write(s)`, `print(s)`, `clear()`, `clear_line()`, `set_cursor(col, row)`, `get_cursor() -> col, row`, `get_size() -> cols, rows`, `set_cursor_visible(bool)`, `set_color(fg, bg)`, `set_prompt(s)`, `get_prompt() -> s`, `print_prompt()`, `set_cwd(s)`, `get_cwd() -> s`, `set_mode("80x25"|"standard"|"90x27"|"workstation") -> bool`, `read_line() -> string|nil`, `has_input() -> bool`, `render()`, `set_visible(bool)`, `is_visible() -> bool`.
 - **`proc`:**
@@ -698,14 +710,6 @@ Available in Olympus OS mode (binary-safe `read`/`write`/`append`). Enforces `Fs
   - `net.cancel(req_id) -> true | (nil, err)`
   - `net.udp_bind([addr = "0.0.0.0:0"]) -> sock_id | (nil, err)`, `net.udp_send(sock_id, target, [data]) -> bytes | (nil, err)`, `net.udp_recv(sock_id) -> (data, sender) | nil`, `net.udp_close(sock_id) -> true | nil | (nil, err)`
   - `net.transcode(bytes, [charset]) -> utf8_string`
-- **`web`:**
-  - `web.is_available([override_path]) -> bool, path_or_reason`
-  - `web.open(w, h, [override_path], [stream_w = w], [stream_h = h]) -> sid | (nil, err)` (`64..1920 × 64..1080`)
-  - `web.close(sid) -> bool`, `web.navigate(sid, url) -> true | (nil, err)`, `web.resize(sid, w, h, [sw], [sh]) -> bool`, `web.back(sid)`, `web.forward(sid)`, `web.reload(sid)`, `web.stop(sid)`, `web.exit_fullscreen(sid)`, `web.scroll_to(sid, y)`
-  - `web.mouse(sid, [kind="move"], x, y, [button="left"]) -> bool`, `web.wheel(sid, x, y, dx, dy) -> bool`, `web.key(sid, key, [is_special=false]) -> bool`
-  - `web.capture_html(sid) -> bool`, `web.take_html(sid) -> string | nil`
-  - `web.poll(sid) -> { connected, loading, url, title, frame_seq, width, height, fullscreen, scroll_y, scroll_height, viewport_h, error? } | nil`
-  - `web.draw_frame(sid, x, y, w, h, [plane]) -> bool` (`w: 8..720`, `h: 8..432`), `web.pump_audio(sid) -> frames_pushed`
 - **`git`:**
   - `git.is_available() -> bool, version_or_err`
   - `git.exec(cwd, [args], [stdin]) -> ok, stdout, stderr, exit_code` (`args`: string or `string[]`)
@@ -753,10 +757,10 @@ Preloaded automatically in Olympus OS mode:
     3. Global module cache (`loaded_modules[mod_name]`)
     4. Library roots (`.lua` then `.slib`): `user://lib/`, `sys://lib/`, `rom://lib/`.
 - **`ui` (`rom://lib/ui.lua`):**
-  - Core: `ui.create_window(opts)`, `ui.remove_window(id)`, `ui.focus_window(id)`, `ui.has_window(id)`, `ui.list_windows()` (each entry: `{ id, title, visible, minimized, maximized, fullscreen, active, workspace, sticky, w, h, perf_cyc, perf_mem_kb, win }`), `ui.sample_system_metrics([force])` (`{ cpu_pct, cpu_avg_cyc, vdp_pct, vdp_avg_cyc, scp_pct, scp_avg_cyc, mem_pct, mem_used_kb, mem_limit_kb, heap_peak_kb, proc_count, task_count, win_count }` using delta/EMA smoothing over `sys.cycle_info()` & `sys.memory_info()`), `ui.mark_dirty()`, `ui.mark_canvas_dirty()`, `ui.alert(title, msg, [type="info"|"warning"|"danger"])`, `ui.show_context_menu(x, y, items)`, `ui.set_cursor(kind)` (`arrow|hand|ibeam|move|resize_nwse|wait`), `ui.set_game_mode(enable, [win])`, `ui.set_font(mode, persist)` / `ui.get_font_mode()`, `ui.switch_workspace(1..4)`, `ui.get_clipboard()` / `ui.set_clipboard(text)`.
-  - **`ui.create_window(opts)` Options:** `title`, `x` (`60`), `y` (`60`), `w` (`320`), `h` (`200`), `min_w` (`160`), `min_h` (`100`), `closable` (`true`), `resizable` (`true`), `workspace`, `sticky`, `frameless`, `skip_taskbar`, `close_on_blur`, `game_mode`.
+  - Core: `ui.create_window(opts)`, `ui.remove_window(id)`, `ui.focus_window(id)`, `ui.has_window(id)`, `ui.list_windows()` (each entry: `{ id, title, visible, minimized, maximized, fullscreen, active, workspace, sticky, w, h, perf_cyc, perf_mem_kb, win }`), `ui.sample_system_metrics([force])` (`{ cpu_pct, cpu_avg_cyc, vdp_pct, vdp_avg_cyc, scp_pct, scp_avg_cyc, mem_pct, mem_used_kb, mem_limit_kb, heap_peak_kb, proc_count, task_count, win_count }` using delta/EMA smoothing on cycle loads and instantaneous live `sys.memory_info()` + child process memory), `ui.mark_dirty()`, `ui.mark_canvas_dirty()`, `ui.alert(title, msg, [type="info"|"warning"|"danger"])`, `ui.show_context_menu(x, y, items)`, `ui.set_cursor(kind)` (`arrow|hand|ibeam|move|resize_nwse|wait`), `ui.set_game_mode(enable, [win])`, `ui.set_font(mode, persist)` / `ui.get_font_mode()`, `ui.switch_workspace(1..4)`, `ui.get_clipboard()` / `ui.set_clipboard(text)`.
+  - **`ui.create_window(opts)` Options:** `title`, `x` (`60`), `y` (`60`), `w` (`320`), `h` (`200`), `min_w` (`160`), `min_h` (`100`), `closable` (`true`), `resizable` (`true`), `workspace`, `sticky`, `frameless`, `skip_taskbar`, `close_on_blur`, `game_mode`, `live_canvas` (`false`; opt-in for periodic 15 Hz `on_draw` polling without `on_60hz_frame`).
   - **Window Callbacks:** `on_draw(win, cx, cy, cw, ch)`, `on_60hz_frame(win)`, `on_background_tick(win)`, `on_resize(win, nw, nh)`, `on_click(win, lx, ly)`, `on_mouse_down(win, lx, ly, "left")`, `on_mouse_move(win, lx, ly, captured)`, `on_mouse_up(win, lx, ly, "left")`, `on_hover(win, lx, ly) -> cursor?`, `on_scroll(win, wx, wy, lx, ly)`, `on_right_click(win, lx, ly, px, py)`, `on_key(win, key, is_special)`, `on_close(win)`, `on_exit_fullscreen(win)`.
-  - **Window Methods & Widgets:** `win:client_rect()`, `win:fit_rect(sw, sh, mode)`, `win:apply_layout()`, `win:set_fullscreen(bool)`, `win:toggle_fullscreen()`, `win:snap("left"|"right"|"max")`, `win:maximize()`, `win:resize(nw, nh)`, `win:close()`, `win:add_button(label, x, y, w, h, on_click)` *(note: `on_click` receives `win`)*, `win:add_label(text, x, y, col, max_w)`, `win:add_text_input(text, x, y, w, h, on_change, on_submit)`, `win:add_scroll_text(text, x, y, w, h, col)`, `win:add_panel(x, y, w, h, border, bg)`, `win:add_scrollbar(opts)`.
+  - **Window Methods & Widgets:** `win:client_rect()`, `win:fit_rect(sw, sh, mode)`, `win:apply_layout()`, `win:set_fullscreen(bool)`, `win:toggle_fullscreen()`, `win:snap("left"|"right"|"max")`, `win:maximize()`, `win:resize(nw, nh)`, `win:close()` *(invokes `on_close`, clears window/cache state, and runs `sys.gc()` on non-frameless windows)*, `win:add_button(label, x, y, w, h, on_click)` *(note: `on_click` receives `win`)*, `win:add_label(text, x, y, col, max_w)`, `win:add_text_input(text, x, y, w, h, on_change, on_submit)`, `win:add_scroll_text(text, x, y, w, h, col)`, `win:add_panel(x, y, w, h, border, bg)`, `win:add_scrollbar(opts)`.
 
 ---
 
@@ -977,6 +981,9 @@ cargo build --release --bin sc32
 .\target\release\sc32.exe                 # Boots cartridge if present, else Olympus OS
 .\target\release\sc32.exe mygame.scart    # Boots a specific cartridge
 .\target\release\sc32.exe --gpu --monitor # GPU compositor + System Monitor overlay
+
+# 3b. Optional: Build a self-contained single sc32.exe with bundled LGPL FFmpeg/FFprobe + MinGit
+powershell -ExecutionPolicy Bypass -File scripts\build_bundled_release.ps1
 
 # 4. Run test suites (including live verification of every example in this manual)
 cargo test -p sc32-vdp
