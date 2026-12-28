@@ -259,7 +259,7 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                         end
                     end
                 end
-                SP_L[idx] = max(0.02, min(0.98, (ndotl + 0.28) / 0.78))
+                SP_L[idx] = max(0.02, min(0.98, (ndotl + 0.35) / 0.90))
             end
             idx = idx + 1
         end
@@ -301,9 +301,9 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                 local l0, l1, l2 = SP_L[ia], SP_L[ib], SP_L[ic]
                 if l0 < 0.96 or l1 < 0.96 or l2 < 0.96 then
                     emit_tri_tex_clipped(
-                        x0, y0, z0 * 0.998, l0, 0.5,
-                        x1, y1, z1 * 0.998, l1, 0.5,
-                        x2, y2, z2 * 0.998, l2, 0.5,
+                        x0, y0, z0 * 0.995, l0, 0.05 + SP_V[ia] * 0.90,
+                        x1, y1, z1 * 0.995, l1, 0.05 + SP_V[ib] * 0.90,
+                        x2, y2, z2 * 0.995, l2, 0.05 + SP_V[ic] * 0.90,
                         shadow_tex, 0, 15, focal, cx_p1, cy_p1, draw_tri_tex
                     )
                 end
@@ -406,7 +406,7 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
             if pl_tex then
                 local lon_s, lat_s
                 if r_raw >= 45.0 then
-                    lon_s, lat_s = 16, 10
+                    lon_s, lat_s = 20, 12
                 elseif r_raw >= 16.0 then
                     lon_s, lat_s = 12, 8
                 elseif r_raw >= 6.0 then
