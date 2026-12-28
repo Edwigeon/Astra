@@ -90,36 +90,25 @@ end
 
 local Z_SCALE = 0.01
 local SP_X, SP_Y, SP_Z, SP_U, SP_V = {}, {}, {}, {}, {}
-local SCR_X0, SCR_Y0, SCR_X1, SCR_Y1 = 0, 0, 239, 143
 
 local function z_map(z)
     local zs = z * Z_SCALE
     if zs < 0.011 then return 0.011 end
-    if zs > 1500.0 then return 1500.0 end
+    if zs > 500000.0 then return 500000.0 end
     return zs
 end
 
-local function tri_on_screen(x0, y0, x1, y1, x2, y2)
-    if (x0 < SCR_X0 and x1 < SCR_X0 and x2 < SCR_X0) or (x0 > SCR_X1 and x1 > SCR_X1 and x2 > SCR_X1) then return false end
-    if (y0 < SCR_Y0 and y1 < SCR_Y0 and y2 < SCR_Y0) or (y0 > SCR_Y1 and y1 > SCR_Y1 and y2 > SCR_Y1) then return false end
-    return true
-end
-
-local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, tex_id, band, focal, cx_p1, cy_p1, draw_tri_tex)
+local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, tex_id, band, op, focal, cx_p1, cy_p1, draw_tri_tex)
     local nz = 1.0
     local i0, i1, i2 = (z0 >= nz), (z1 >= nz), (z2 >= nz)
     local inside = (i0 and 1 or 0) + (i1 and 1 or 0) + (i2 and 1 or 0)
     if inside == 0 then return end
     if inside == 3 then
-        local sx0, sy0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal
-        local sx1, sy1 = cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal
-        local sx2, sy2 = cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal
-        if not tri_on_screen(sx0, sy0, sx1, sy1, sx2, sy2) then return end
         draw_tri_tex(
-            sx0, sy0, z_map(z0), u0, v0,
-            sx1, sy1, z_map(z1), u1, v1,
-            sx2, sy2, z_map(z2), u2, v2,
-            tex_id, band, 2, 15, false, false
+            cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, z_map(z0), u0, v0,
+            cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, z_map(z1), u1, v1,
+            cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal, z_map(z2), u2, v2,
+            tex_id, band, 2, op, false, false
         )
         return
     end
@@ -136,13 +125,12 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local sx0, sy0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal
         local sax, say = cx_p1 + ax * focal, cy_p1 + ay * focal
         local sbx, sby = cx_p1 + bx * focal, cy_p1 + by * focal
-        if not tri_on_screen(sx0, sy0, sax, say, sbx, sby) then return end
         local zb_nz = z_map(nz)
         draw_tri_tex(
             sx0, sy0, z_map(z0), u0, v0,
             sax, say, zb_nz,     au, av,
             sbx, sby, zb_nz,     bu, bv,
-            tex_id, band, 2, 15, false, false
+            tex_id, band, 2, op, false, false
         )
     else
         if not i0 then
@@ -159,12 +147,8 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local sax, say = cx_p1 + ax * focal, cy_p1 + ay * focal
         local sbx, sby = cx_p1 + bx * focal, cy_p1 + by * focal
         local zb_nz = z_map(nz)
-        if tri_on_screen(sx0, sy0, sx1, sy1, sbx, sby) then
-            draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 2, 15, false, false)
-        end
-        if tri_on_screen(sx0, sy0, sbx, sby, sax, say) then
-            draw_tri_tex(sx0, sy0, zb0, u0, v0, sbx, sby, zb_nz, bu, bv, sax, say, zb_nz, au, av, tex_id, band, 2, 15, false, false)
-        end
+        draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 2, op, false, false)
+        draw_tri_tex(sx0, sy0, zb0, u0, v0, sbx, sby, zb_nz, bu, bv, sax, say, zb_nz, au, av, tex_id, band, 2, op, false, false)
     end
 end
 
@@ -202,8 +186,10 @@ local function draw_ring_3d_tex(state, b, r_px, focal, cx_p1, cy_p1, sdx, sdy, s
             local in_shadow = (proj < 0) and (perp2 < r2_sh)
             local band = in_shadow and 0 or ((nl > 0.14 or (proj / r_mid) > -0.35) and 5 or 3)
 
-            emit_tri_tex_clipped(pxi, pyi, pzi, 0.0, 0.0, pxo, pyo, pzo, 1.0, 0.0, xo, yo, zo, 1.0, 1.0, ring_tex, band, focal, cx_p1, cy_p1, draw_tri_tex)
-            emit_tri_tex_clipped(pxi, pyi, pzi, 0.0, 0.0, xo, yo, zo, 1.0, 1.0, xi, yi, zi, 0.0, 1.0, ring_tex, band, focal, cx_p1, cy_p1, draw_tri_tex)
+            local op = in_shadow and 6 or 14
+
+            emit_tri_tex_clipped(pxi, pyi, pzi, 0.0, 0.0, pxo, pyo, pzo, 1.0, 0.0, xo, yo, zo, 1.0, 1.0, ring_tex, band, op, focal, cx_p1, cy_p1, draw_tri_tex)
+            emit_tri_tex_clipped(pxi, pyi, pzi, 0.0, 0.0, xo, yo, zo, 1.0, 1.0, xi, yi, zi, 0.0, 1.0, ring_tex, band, op, focal, cx_p1, cy_p1, draw_tri_tex)
         end
         pxi, pyi, pzi = xi, yi, zi
         pxo, pyo, pzo = xo, yo, zo
@@ -255,6 +241,7 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
     local r_in2, r_out2 = (rad * 1.30) * (rad * 1.30), (rad * 2.08) * (rad * 2.08)
     local BAYER = { -0.38, 0.12, 0.38, -0.12 }
 
+    local draw_tri = _G.vdp.draw_tri
     local function emit_tri(ia, ib, ic, dither_idx)
         local x0, y0, z0 = SP_X[ia], SP_Y[ia], SP_Z[ia]
         local x1, y1, z1 = SP_X[ib], SP_Y[ib], SP_Z[ib]
@@ -277,17 +264,14 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
             local ndotv = max(0.0, min(1.0, nnx * vx + nny * vy + nnz * vz))
             local dither = BAYER[(dither_idx % 4) + 1]
 
-            local band = 8
+            local band, op = 8, 15
             if self_lit then
                 band = floor(max(5, min(8, 5.5 + ndotv * 2.9 + dither * 0.6)) + 0.5)
             else
                 local ndotl = nnx * slx + nny * sly + nnz * slz
-                -- Diffuse terminator + soft twilight wrap
                 local diff = max(0.0, (ndotl + 0.12) / 1.12)
-                -- Fresnel atmospheric limb glow on lit/twilight edge
                 local rim_t = max(0.0, 1.0 - ndotv / 0.44)
                 local rim = rim_t * rim_t * max(0.05, min(1.0, ndotl + 0.38)) * 1.45
-                -- Blinn-Phong half-vector specular glint
                 local hx, hy, hz = slx + vx, sly + vy, slz + vz
                 local hl = sqrt(hx * hx + hy * hy + hz * hz)
                 local spec = 0.0
@@ -300,7 +284,6 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                 end
                 local raw_band = 0.35 + diff * 6.8 + rim + spec + dither
 
-                -- Analytical ring shadow cast onto planet surface
                 if b.has_ring and ndotl > -0.05 then
                     local denom = slx * rnx + sly * rny + slz * rnz
                     if abs(denom) > 0.04 then
@@ -319,12 +302,24 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                 end
 
                 band = floor(max(0, min(8, raw_band)) + 0.5)
+                if ndotl < 0.08 then
+                    local term_t = max(0.0, min(1.0, (ndotl + 0.45) / 0.53))
+                    op = floor(max(2, min(15, 2.0 + term_t * 13.0 + dither * 1.4)) + 0.5)
+                    if op < 15 and draw_tri and z0 >= 1.0 and z1 >= 1.0 and z2 >= 1.0 then
+                        draw_tri(
+                            cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, z_map(z0 * 1.002),
+                            cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, z_map(z1 * 1.002),
+                            cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal, z_map(z2 * 1.002),
+                            pal.COL_BLACK, 0, 2, 15, false
+                        )
+                    end
+                end
             end
             emit_tri_tex_clipped(
                 x0, y0, z0, SP_U[ia], SP_V[ia],
                 x1, y1, z1, SP_U[ib], SP_V[ib],
                 x2, y2, z2, SP_U[ic], SP_V[ic],
-                tex_id, band, focal, cx_p1, cy_p1, draw_tri_tex
+                tex_id, band, op, focal, cx_p1, cy_p1, draw_tri_tex
             )
         end
     end
@@ -350,8 +345,6 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local fill, draw_rect = vdp.fill_rect, vdp.draw_rect
     local min_x, min_y = cx + 2, cy + 2
     local max_x, max_y = cx + cw - 3, cy + view_h - 3
-    SCR_X0, SCR_Y0 = cx, cy
-    SCR_X1, SCR_Y1 = cx + cw - 1, cy + view_h - 1
     local focal_p2, cx_p2, cy_p2 = focal * 3.0, cx_p1 * 3.0, cy_p1 * 3.0
     local hw_3d = (vdp.draw_tri_tex and vdp.clear_zbuffer and vdp.load_texture) and true or false
 

@@ -216,18 +216,15 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
         for i = 1, fcount do
             local f = face_sort[i]
             local x1, y1, x2, y2, x3, y3 = f.x1, f.y1, f.x2, f.y2, f.x3, f.y3
-            if not ((x1 < min_x and x2 < min_x and x3 < min_x) or (x1 > max_x and x2 > max_x and x3 > max_x)
-                 or (y1 < min_y and y2 < min_y and y3 < min_y) or (y1 > max_y and y2 > max_y and y3 > max_y)) then
-                local z1s = max(0.011, f.z1 * 0.01)
-                local z2s = max(0.011, f.z2 * 0.01)
-                local z3s = max(0.011, f.z3 * 0.01)
-                draw_tri(x1, y1, z1s, x2, y2, z2s, x3, y3, z3s, f.col, f.band, 2, 15, false)
-                if draw_line_z then
-                    local eb = (f.band >= 4) and min(8, f.band + 2) or max(1, f.band)
-                    draw_line_z(x1, y1, z1s, x2, y2, z2s, edge_col, eb, 2)
-                    draw_line_z(x2, y2, z2s, x3, y3, z3s, edge_col, eb, 2)
-                    draw_line_z(x3, y3, z3s, x1, y1, z1s, edge_col, eb, 2)
-                end
+            local z1s = max(0.011, f.z1 * 0.01)
+            local z2s = max(0.011, f.z2 * 0.01)
+            local z3s = max(0.011, f.z3 * 0.01)
+            draw_tri(x1, y1, z1s, x2, y2, z2s, x3, y3, z3s, f.col, f.band, 2, 15, false)
+            if draw_line_z then
+                local eb = (f.band >= 4) and min(8, f.band + 2) or max(1, f.band)
+                draw_line_z(x1, y1, z1s, x2, y2, z2s, edge_col, eb, 2)
+                draw_line_z(x2, y2, z2s, x3, y3, z3s, edge_col, eb, 2)
+                draw_line_z(x3, y3, z3s, x1, y1, z1s, edge_col, eb, 2)
             end
         end
         return
