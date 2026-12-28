@@ -17,7 +17,7 @@ local MAX_SUB_SPEED    = docking.MAX_SUB_SPEED
 local SUB_MAIN_ACCEL   = 26.0
 local SUB_ASSIST_ACCEL = 22.0
 local SUB_STRAFE_ACCEL = 18.0
-local SC_MAX_SPEED     = 12000.0
+local SC_MAX_SPEED     = 240000.0
 
 function M.toggle_supercruise(state)
     if state.phase ~= "PLAY" or state.map_open then return end
@@ -159,15 +159,15 @@ function M.step_sim(state, dt)
         local grav_cap = SC_MAX_SPEED
         if state.star then
             local sd = math.sqrt(state.px * state.px + state.py * state.py + state.pz * state.pz)
-            grav_cap = math.min(grav_cap, math.max(90.0, (sd - state.star.radius) * 1.85))
+            grav_cap = math.min(grav_cap, math.max(250.0, (sd - state.star.radius) * 1.4))
         end
         for _, pl in ipairs(state.planets or {}) do
             local pdx, pdy, pdz = state.px - pl.x, state.py - pl.y, state.pz - pl.z
             local palt = math.sqrt(pdx * pdx + pdy * pdy + pdz * pdz) - pl.radius
-            if palt < 6500.0 then grav_cap = math.min(grav_cap, math.max(55.0, palt * 1.85)) end
+            if palt < 45000.0 then grav_cap = math.min(grav_cap, math.max(120.0, palt * 1.4)) end
         end
 
-        local decel_rate = 130.0 + cur_spd * 0.78
+        local decel_rate = 1600.0 + cur_spd * 0.85
         local stop_d = (cur_spd * cur_spd) / (2.0 * decel_rate)
         state.stop_dist = stop_d
 
@@ -181,30 +181,30 @@ function M.step_sim(state, dt)
                     state.sc_throttle = 0.75
                     target_sc = grav_cap * state.sc_throttle
                 end
-                if clear_d < 160.0 then
+                if clear_d < 1200.0 then
                     M.toggle_supercruise(state)
                     state.msg = "CRUISE ASSIST: TARGET DROP"
                     state.msg_t = 1.6
                     return
                 end
                 -- 7-second rule speed moderation: smoothly taper target speed with distance
-                local safe_spd = math.max(75.0, clear_d / 6.5)
+                local safe_spd = math.max(180.0, clear_d / 6.5)
                 if clear_d <= stop_d * 1.6 then
-                    safe_spd = math.min(safe_spd, math.max(65.0, clear_d * 0.45))
+                    safe_spd = math.min(safe_spd, math.max(140.0, clear_d * 0.45))
                 end
                 if safe_spd < target_sc then
                     target_sc = safe_spd
                     state.cruise_braking = true
                 end
             end
-            if clear_d < stop_d * 1.15 and cur_spd > 120.0 and state.sc_throttle > 0.35 then
+            if clear_d < stop_d * 1.15 and cur_spd > 250.0 and state.sc_throttle > 0.35 then
                 state.sc_overshoot = true
             end
         end
 
         local new_spd
         if target_sc >= cur_spd then
-            local accel_rate = (90.0 + cur_spd * 0.58) * mass_accel
+            local accel_rate = (1200.0 + cur_spd * 0.62) * mass_accel
             new_spd = math.min(target_sc, cur_spd + accel_rate * dt)
         else
             new_spd = math.max(target_sc, cur_spd - decel_rate * dt)
@@ -239,7 +239,7 @@ function M.step_sim(state, dt)
             local dx, dy, dz = nav_tgt.x - state.px, nav_tgt.y - state.py, nav_tgt.z - state.pz
             local nd = math.sqrt(dx * dx + dy * dy + dz * dz)
             local clear_d = math.max(0, nd - (nav_tgt.radius or 20.0))
-            local standoff = (nav_tgt.kind == "planet" or nav_tgt.kind == "star" or nav_tgt.kind == "moon") and 120.0 or 80.0
+            local standoff = (nav_tgt.kind == "planet" or nav_tgt.kind == "star" or nav_tgt.kind == "moon") and 400.0 or 80.0
             if clear_d <= standoff then
                 eff_throttle = 0.0
                 state.throttle = 0.0
@@ -318,14 +318,14 @@ function M.step_sim(state, dt)
         tx, ty, tz = math3d.v_norm(tx, ty, tz)
 
         if dthrot ~= 0 then
-            local min_r = (body.radius or 60.0) + 45.0
-            local max_r = (body.radius or 60.0) + 600.0
-            oa.radius = math.max(min_r, math.min(max_r, oa.radius + dthrot * 90.0 * dt))
+            local min_r = (body.radius or 3600.0) + 450.0
+            local max_r = (body.radius or 3600.0) + 8000.0
+            oa.radius = math.max(min_r, math.min(max_r, oa.radius + dthrot * 350.0 * dt))
         end
 
         local rad_err = oa.radius - dist
         local plane_err = -(nrx * nx + nry * ny + nrz * nz) * dist * 0.45
-        local orb_spd = math.min(ship_max_sub * 0.72, math.max(22.0, math.sqrt(oa.radius) * 2.8))
+        local orb_spd = math.min(ship_max_sub * 0.85, math.max(28.0, math.sqrt(oa.radius) * 0.75))
         local tvx = tx * orb_spd + nrx * (rad_err * 0.85) + nx * plane_err
         local tvy = ty * orb_spd + nry * (rad_err * 0.85) + ny * plane_err
         local tvz = tz * orb_spd + nrz * (rad_err * 0.85) + nz * plane_err

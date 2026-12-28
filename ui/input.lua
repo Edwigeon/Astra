@@ -164,8 +164,8 @@ function M.handle_key(state, win, key, is_special, on_quit)
             if body then
                 local dx, dy, dz = state.px - body.x, state.py - body.y, state.pz - body.z
                 local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
-                local min_r = (body.radius or 60.0) + 45.0
-                local max_r = (body.radius or 60.0) + 600.0
+                local min_r = (body.radius or 3600.0) + 450.0
+                local max_r = (body.radius or 3600.0) + 8000.0
                 if dist <= max_r * 2.5 then
                     local r_orb = math.max(min_r, math.min(max_r, dist))
                     state.orbit_assist = { body = body, radius = r_orb }

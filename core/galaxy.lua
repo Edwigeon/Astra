@@ -54,23 +54,23 @@ function M.generate_system_layout(sys_info)
 
     local star = {
         name = sys_info.name .. " STAR",
-        x = 0, y = 0, z = 0, radius = 1000,
+        x = 0, y = 0, z = 0, radius = 30000,
         col = sys_info.star_col, kind = "star",
     }
     nav_bodies[#nav_bodies + 1] = star
 
-    local ORBITS = { 6000, 14000, 26000, 44000 }
-    local KEPLER_K = 1400.0
+    local ORBITS = { 180000, 420000, 780000, 1320000 }
+    local KEPLER_K = 220000.0
     local PPAL = gdefs.PLANET_PAL
 
     for p = 1, sys_info.planet_count do
         s = lcg_next(s); local ang = ((s % 360) / 180.0) * math.pi
-        local orbit_r = ORBITS[p] or (6000 + (p - 1) * 12000)
+        local orbit_r = ORBITS[p] or (180000 + (p - 1) * 360000)
         local omega = KEPLER_K / (orbit_r * math.sqrt(orbit_r))
-        s = lcg_next(s); local py = ((s % 500) - 250)
+        s = lcg_next(s); local py = ((s % 12000) - 6000)
         s = lcg_next(s); local pal_i = (s % #PPAL) + 1
         local is_giant = (p >= 3)
-        local rad = is_giant and (380 + (s % 140)) or (200 + (s % 80))
+        local rad = is_giant and (7200 + (s % 3800)) or (3600 + (s % 1600))
         s = lcg_next(s); local has_ring = is_giant and ((s % 2) == 0)
         s = lcg_next(s); local has_port = (p == 1) or ((s % 2) == 0)
 
@@ -121,16 +121,16 @@ function M.generate_system_layout(sys_info)
                 r_dist = r_dist,
                 ang_off = 0.5,
                 x = rx_pt, y = py, z = rz_pt,
-                radius = 60,
+                radius = 120,
             }
         end
 
         if p == 1 or has_port then
             local is_citadel = (p == 1)
-            local local_r = rad + (is_citadel and 180 or 165)
+            local local_r = rad + (is_citadel and 900 or 820)
             local local_ang = ((s % 628) / 100.0)
-            local local_y = is_citadel and 15 or 18
-            local local_omega = is_citadel and 0.016 or 0.020
+            local local_y = is_citadel and 120 or 150
+            local local_omega = is_citadel and 0.008 or 0.010
             local st = {
                 name = is_citadel and (sys_info.name .. " CITADEL") or (sys_info.name .. " " .. tostring(p) .. " OUTPOST"),
                 x = px + math.cos(local_ang) * local_r,
@@ -148,8 +148,8 @@ function M.generate_system_layout(sys_info)
 
     for b = 1, 16 do
         s = lcg_next(s); local ang = ((s % 360) / 180.0) * math.pi
-        s = lcg_next(s); local r = 8500 + (s % 11000)
-        s = lcg_next(s); local ay = ((s % 300) - 150)
+        s = lcg_next(s); local r = 250000 + (s % 330000)
+        s = lcg_next(s); local ay = ((s % 8000) - 4000)
         local a_omega = KEPLER_K / (r * math.sqrt(r))
         belts[b] = {
             x = math.cos(ang) * r, y = ay, z = math.sin(ang) * r,

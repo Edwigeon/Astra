@@ -11,37 +11,26 @@ local floor, abs, min, max = math.floor, math.abs, math.min, math.max
 function M.fmt_dist(d)
     if d < 100.0 then
         return string.format("%dm", floor(d * 10.0 + 0.5))
-    elseif d < 300.0 then
+    elseif d < 10000.0 then
         return string.format("%.1fkm", d * 0.01)
-    elseif d < 1000.0 then
-        local t = (d - 300.0) / 700.0
-        local km = 3.0 + 299789.0 * (t * t * t)
-        if km < 1000.0 then
-            return string.format("%.1fkm", km)
-        elseif km < 10000.0 then
-            return string.format("%.0fkm", km)
-        else
-            return string.format("%.0fMm", km / 1000.0)
-        end
+    elseif d < 100000.0 then
+        return string.format("%.0fkm", d * 0.01)
     else
-        local ls = d / 1000.0
-        if ls >= 100.0 then return string.format("%.0fLs", ls) end
-        return string.format("%.1fLs", ls)
+        local mm = d * 0.00001
+        if mm >= 100.0 then return string.format("%.0fMm", mm) end
+        return string.format("%.1fMm", mm)
     end
 end
 
 function M.fmt_spd(u)
     if u <= 90.0 then
         return string.format("%dm/s", floor(u * 10.0 + 0.5))
-    elseif u < 300.0 then
-        local t = (u - 90.0) / 210.0
-        local kms = 0.9 + 89937.0 * (t * t * t)
-        if kms < 100.0 then
-            return string.format("%.1fkm/s", kms)
-        end
-        return string.format("%.0fkm/s", kms)
+    elseif u < 10000.0 then
+        return string.format("%.1fkm/s", u * 0.01)
+    elseif u < 100000.0 then
+        return string.format("%.0fkm/s", u * 0.01)
     else
-        return string.format("%.2fc", u / 1000.0)
+        return string.format("%.1fMm/s", u * 0.00001)
     end
 end
 
