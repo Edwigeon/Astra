@@ -132,17 +132,20 @@ function M.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_
         local eta_s = min(999, floor(nd / max(1.0, state.cur_speed or 1.0)))
         local tx, ty, tz = math3d.world_to_cam(state, nav_tgt.x, nav_tgt.y, nav_tgt.z)
 
-        if tz > 1.0 then
-            local nx = floor((cx_p1 + (tx / tz) * focal) * 3)
-            local ny = floor((cy_p1 + (ty / tz) * focal) * 3)
-            if nx > cx + 12 and nx < cx + cw - 12 and ny > cy + 12 and ny < cy + view_h - 12 then
-                draw_rect(nx - 6, ny - 6, 12, 12, pal.COL_CYAN, 2)
-                draw_text(draw2d.fmt_dist(nd), nx - 14, ny + 9, 1, pal.COL_CYAN, 2)
+        local hide_box = (nav_tgt.kind == "planet" and state.near_planet == nav_tgt and (state.planet_alt or 9999) < (nav_tgt.radius or 200) * 0.4)
+        if not hide_box then
+            if tz > 1.0 then
+                local nx = floor((cx_p1 + (tx / tz) * focal) * 3)
+                local ny = floor((cy_p1 + (ty / tz) * focal) * 3)
+                if nx > cx + 12 and nx < cx + cw - 12 and ny > cy + 12 and ny < cy + view_h - 12 then
+                    draw_rect(nx - 6, ny - 6, 12, 12, pal.COL_CYAN, 2)
+                    draw_text(draw2d.fmt_dist(nd), nx - 14, ny + 9, 1, pal.COL_CYAN, 2)
+                end
+            else
+                local ax = max(cx + 16, min(cx + cw - 20, mx + floor(tx * 4)))
+                local ay = max(cy + 16, min(cy + view_h - 20, my + floor(ty * 4)))
+                fill(ax - 3, ay - 3, 6, 6, pal.COL_CYAN, 2)
             end
-        else
-            local ax = max(cx + 16, min(cx + cw - 20, mx + floor(tx * 4)))
-            local ay = max(cy + 16, min(cy + view_h - 20, my + floor(ty * 4)))
-            fill(ax - 3, ay - 3, 6, 6, pal.COL_CYAN, 2)
         end
 
         local nw = 170
