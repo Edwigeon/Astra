@@ -72,21 +72,29 @@ function M.draw_frame(state, cx, cy, cw, ch)
     local circles = state.dist_circles or {}; state.dist_circles = circles
     local oc, bc, cc = 0, 0, 0
 
+    local tan_x = (p1_w * 0.5) / max(1.0, focal)
+    local tan_y = (p1_h * 0.5) / max(1.0, focal)
+
     local function push_obj(kind, m, x, y, z, rx, ry, rz, col, edge, sc, rad, self_lit, has_ring, max_dist)
         local cx_o, cy_o, cz = math3d.world_to_cam(state, x, y, z)
         if max_dist and cz > max_dist then return end
+        local r_eff = rad or 10.0
+        local cull_r = (has_ring and (r_eff * 2.2) or r_eff) * 1.35
+        if cz > 0.0 and (math.abs(cx_o) - cull_r > cz * tan_x or math.abs(cy_o) - cull_r > cz * tan_y) then
+            return
+        end
         local margin = (rad or 20.0) + 32.0
         if kind == "planet" or kind == "star" then
             if cz > -(rad * 0.92) then
                 local dist_3d = math.sqrt(cx_o * cx_o + cy_o * cy_o + cz * cz)
                 local cz_eff = max(rad * 0.15, cz)
-                local r_p2 = ((rad or 10.0) / max(1.0, cz_eff)) * focal * 3.0
+                local r_p2 = (r_eff / max(1.0, cz_eff)) * focal * 3.0
                 if r_p2 >= 0.45 then
                     cc = cc + 1
                     local c = circles[cc]; if not c then c = {}; circles[cc] = c end
                     c.kind, c.x, c.y, c.z = kind, x, y, z
                     c.cx_o, c.cy_o, c.cz, c.dist = cx_o, cy_o, cz, dist_3d
-                    c.rad, c.col, c.edge = rad or 10.0, col, edge
+                    c.rad, c.col, c.edge = r_eff, col, edge
                     c.self_lit, c.has_ring = self_lit == true, has_ring == true
                     if type(m) == "table" then
                         c.ring_nx, c.ring_ny, c.ring_nz = m.ring_nx, m.ring_ny, m.ring_nz
@@ -106,7 +114,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
         end
         if cz > -margin then
             local cz_safe = max(1.0, cz)
-            local px_rad = ((rad or 10.0) / cz_safe) * focal
+            local px_rad = (r_eff / cz_safe) * focal
             if px_rad < 1.8 and cz > 40.0 then
                 bc = bc + 1
                 local b = beacons[bc]; if not b then b = {}; beacons[bc] = b end
@@ -118,7 +126,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
             local s = objs[oc]; if not s then s = {}; objs[oc] = s end
             s.kind, s.m, s.x, s.y, s.z = kind, m, x, y, z
             s.rx, s.ry, s.rz, s.col, s.edge, s.sc = rx, ry, rz, col, edge, sc or 1.0
-            s.rad, s.cz, s.cx_o, s.cy_o = rad or 10.0, cz, cx_o, cy_o
+            s.rad, s.cz, s.cx_o, s.cy_o = r_eff, cz, cx_o, cy_o
             s.self_lit, s.has_ring = self_lit == true, has_ring == true
         end
     end

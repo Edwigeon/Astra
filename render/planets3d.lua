@@ -99,6 +99,8 @@ local function z_map(z)
     return zs
 end
 
+local VP_X0, VP_Y0, VP_X1, VP_Y1 = 0, 0, 719, 431
+
 local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, tex_id, band, op, focal, cx_p1, cy_p1, draw_tri_tex, wrap_uv)
     local nz = 1.0
     local wrap = wrap_uv == true
@@ -106,10 +108,17 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
     local inside = (i0 and 1 or 0) + (i1 and 1 or 0) + (i2 and 1 or 0)
     if inside == 0 then return end
     if inside == 3 then
+        local sx0, sy0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal
+        local sx1, sy1 = cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal
+        local sx2, sy2 = cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal
+        if (sx0 < VP_X0 and sx1 < VP_X0 and sx2 < VP_X0) or (sx0 > VP_X1 and sx1 > VP_X1 and sx2 > VP_X1) or
+           (sy0 < VP_Y0 and sy1 < VP_Y0 and sy2 < VP_Y0) or (sy0 > VP_Y1 and sy1 > VP_Y1 and sy2 > VP_Y1) then
+            return
+        end
         draw_tri_tex(
-            cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, z_map(z0), u0, v0,
-            cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, z_map(z1), u1, v1,
-            cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal, z_map(z2), u2, v2,
+            sx0, sy0, z_map(z0), u0, v0,
+            sx1, sy1, z_map(z1), u1, v1,
+            sx2, sy2, z_map(z2), u2, v2,
             tex_id, band, 2, op, wrap, false
         )
         return
@@ -557,6 +566,7 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     local fill, draw_rect = vdp.fill_rect, vdp.draw_rect
     local min_x, min_y = cx + 2, cy + 2
     local max_x, max_y = cx + cw - 3, cy + view_h - 3
+    VP_X0, VP_Y0, VP_X1, VP_Y1 = min_x, min_y, max_x, max_y
     local focal_p2, cx_p2, cy_p2 = focal * 3.0, cx_p1 * 3.0, cy_p1 * 3.0
     local hw_3d = (vdp.draw_tri_tex and vdp.clear_zbuffer and vdp.load_texture) and true or false
 
