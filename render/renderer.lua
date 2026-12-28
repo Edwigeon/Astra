@@ -32,7 +32,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
     vdp.fill_rect(p1_x0, p1_y0, p1_w, p1_h, pal.COL_BLACK, 1)
 
     local cx_p1, cy_p1 = p1_x0 + p1_w * 0.5, p1_y0 + p1_h * 0.5
-    local focal = p1_h * 0.92
+    local focal = p1_h * 1.15
     local set_px = vdp.set_plane1_pixel
 
     for _, st in ipairs(state.sky_stars or {}) do

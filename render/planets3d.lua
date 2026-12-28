@@ -201,9 +201,9 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
             local wx = (u_x * clon + v_x * slon) * r_lat + ax_s
             local wy = (u_y * clon + v_y * slon) * r_lat + ay_s
             local wz = (u_z * clon + v_z * slon) * r_lat + az_s
-            SP_X[idx] = bcx + wx * rrx + wy * rry + wz * rrz
-            SP_Y[idx] = bcy + wx * uux + wy * uuy + wz * uuz
-            SP_Z[idx] = bcz + wx * ffx + wy * ffy + wz * ffz
+            SP_X[idx] = bcx + (wx * rrx + wy * rry + wz * rrz)
+            SP_Y[idx] = bcy - (wx * uux + wy * uuy + wz * uuz)
+            SP_Z[idx] = bcz + (wx * ffx + wy * ffy + wz * ffz)
             SP_U[idx], SP_V[idx] = u, v
             idx = idx + 1
         end
