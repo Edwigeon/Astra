@@ -15,6 +15,8 @@ local sqrt, cos, sin, atan2, asin = math.sqrt, math.cos, math.sin, math.atan2, m
 
 function M.draw_orbital_lines_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     if not state.orbital_lines then return end
+    local sys = _G.sys
+    if sys and sys.cycles_remaining and sys.cycles_remaining() < 140000 then return end
     local nav_tgt = state.nav_list and state.nav_list[state.nav_idx]
     local min_x, min_y = cx + 6, cy + 6
     local max_x, max_y = cx + cw - 7, cy + view_h - 3
@@ -33,10 +35,11 @@ function M.draw_orbital_lines_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
     end
 
     for _, pl in ipairs(state.planets or {}) do
+        if sys and sys.cycles_remaining and sys.cycles_remaining() < 110000 then break end
         local r = pl.orbit_r
         if r and r > 0 then
             local is_locked = nav_tgt and (nav_tgt == pl or nav_tgt.host_planet == pl.name)
-            local segs = is_locked and 84 or 48
+            local segs = is_locked and 40 or 24
             local col_near = is_locked and (pl.edge or pal.COL_CYAN) or pal.shadow_col(pal.COL_SLATE_3)
             local col_far  = is_locked and pal.shadow_col(pl.edge or pal.COL_CYAN) or pal.shadow_col(pal.COL_SLATE_2)
             local y = pl.y
@@ -61,14 +64,16 @@ function M.draw_orbital_lines_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                     local sy0 = (cy_p1 + (y0 / z0) * focal) * 3.0
                     local sx1 = (cx_p1 + (x1 / z1) * focal) * 3.0
                     local sy1 = (cy_p1 + (y1 / z1) * focal) * 3.0
-                    local mid_z = (z0 + z1) * 0.5
-                    local occluded = false
-                    if star_cz > 0 and mid_z > star_cz and star_r_px > 4 then
-                        local mx, my = (sx0 + sx1) * 0.5 - star_sx, (sy0 + sy1) * 0.5 - star_sy
-                        if (mx * mx + my * my) < (star_r_px * star_r_px * 0.9) then occluded = true end
-                    end
-                    if not occluded and mid_z >= 140.0 then
-                        draw_seg(sx0, sy0, sx1, sy1, (star_cz > 0 and mid_z > star_cz) and col_far or col_near, min_x, min_y, max_x, max_y)
+                    if not ((sx0 < min_x and sx1 < min_x) or (sx0 > max_x and sx1 > max_x) or (sy0 < min_y and sy1 < min_y) or (sy0 > max_y and sy1 > max_y)) then
+                        local mid_z = (z0 + z1) * 0.5
+                        local occluded = false
+                        if star_cz > 0 and mid_z > star_cz and star_r_px > 4 then
+                            local mx, my = (sx0 + sx1) * 0.5 - star_sx, (sy0 + sy1) * 0.5 - star_sy
+                            if (mx * mx + my * my) < (star_r_px * star_r_px * 0.9) then occluded = true end
+                        end
+                        if not occluded and mid_z >= 140.0 then
+                            draw_seg(sx0, sy0, sx1, sy1, (star_cz > 0 and mid_z > star_cz) and col_far or col_near, min_x, min_y, max_x, max_y)
+                        end
                     end
                 end
                 prev_x, prev_y, prev_z = cx_c, cy_c, cz_c

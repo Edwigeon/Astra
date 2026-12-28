@@ -472,21 +472,28 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
     local rad = b.rad
     local stride = lon_segs + 1
     local idx = 1
+    local bcx, bcy, bcz = b.cx_o, b.cy_o, b.cz
+    local rrx, rry, rrz = state.rx, state.ry, state.rz
+    local uux, uuy, uuz = state.ux, state.uy, state.uz
+    local ffx, ffy, ffz = state.fx, state.fy, state.fz
 
     for j = 0, lat_segs do
         local v = j / lat_segs
         local lat = (v - 0.5) * pi
         local clat, slat = cos(lat), sin(lat)
-        local py_w = ay_w * slat * rad
+        local srad = slat * rad
+        local ax_s, ay_s, az_s = ax_w * srad, ay_w * srad, az_w * srad
         local r_lat = clat * rad
         for i = 0, lon_segs do
             local u = i / lon_segs
             local lon = u * pi * 2.0 + spin
             local clon, slon = cos(lon), sin(lon)
-            local wx = (u_x * clon + v_x * slon) * r_lat + ax_w * slat * rad
-            local wy = (u_y * clon + v_y * slon) * r_lat + py_w
-            local wz = (u_z * clon + v_z * slon) * r_lat + az_w * slat * rad
-            SP_X[idx], SP_Y[idx], SP_Z[idx] = math3d.world_to_cam(state, b.x + wx, b.y + wy, b.z + wz)
+            local wx = (u_x * clon + v_x * slon) * r_lat + ax_s
+            local wy = (u_y * clon + v_y * slon) * r_lat + ay_s
+            local wz = (u_z * clon + v_z * slon) * r_lat + az_s
+            SP_X[idx] = bcx + wx * rrx + wy * rry + wz * rrz
+            SP_Y[idx] = bcy + wx * uux + wy * uuy + wz * uuz
+            SP_Z[idx] = bcz + wx * ffx + wy * ffy + wz * ffz
             SP_U[idx], SP_V[idx] = u, v
             idx = idx + 1
         end
@@ -594,13 +601,23 @@ function M.draw_distant_bodies_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1
                     ax_w, ay_w, az_w = math3d.v_norm(tilt, 0.98, tilt * 0.5)
                 end
 
-                local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.5) and get_vram_tex("ring_band", "ring_band.png") or nil
-                local pl_tex = (hw_3d and r_p1 >= 1.2) and get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".png") or nil
+                local sys = _G.sys
+                local cyc_rem = (sys and sys.cycles_remaining) and sys.cycles_remaining() or 600000
+                local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.8 and cyc_rem > 100000) and get_vram_tex("ring_band", "ring_band.png") or nil
+                local pl_tex = (hw_3d and r_p1 >= 1.2 and cyc_rem > 85000) and get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".png") or nil
 
                 local drew_3d = false
                 if pl_tex then
-                    local lon_s = (r_p1 >= 7.0) and 16 or 8
-                    local lat_s = (r_p1 >= 7.0) and 10 or 4
+                    local lon_s, lat_s
+                    if cyc_rem < 160000 then
+                        lon_s, lat_s = 8, 4
+                    elseif r_p1 >= 14.0 then
+                        lon_s, lat_s = 12, 8
+                    elseif r_p1 >= 5.0 then
+                        lon_s, lat_s = 10, 6
+                    else
+                        lon_s, lat_s = 8, 4
+                    end
                     drew_3d = draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_w, slx, sly, slz, pl_tex, lon_s, lat_s)
                 end
 
