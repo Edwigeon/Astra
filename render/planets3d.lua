@@ -75,9 +75,16 @@ local function get_vram_tex(key, png_name)
     return nil
 end
 
-local Z_SCALE = 0.01
+local Z_SCALE = 0.002
 local SP_X, SP_Y, SP_Z, SP_U, SP_V = {}, {}, {}, {}, {}
 local SCR_X0, SCR_Y0, SCR_X1, SCR_Y1 = 0, 0, 239, 143
+
+local function z_map(z)
+    local zs = z * Z_SCALE
+    if zs < 0.011 then return 0.011 end
+    if zs > 1500.0 then return 1500.0 end
+    return zs
+end
 
 local function tri_on_screen(x0, y0, x1, y1, x2, y2)
     if (x0 < SCR_X0 and x1 < SCR_X0 and x2 < SCR_X0) or (x0 > SCR_X1 and x1 > SCR_X1 and x2 > SCR_X1) then return false end
@@ -96,9 +103,9 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local sx2, sy2 = cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal
         if not tri_on_screen(sx0, sy0, sx1, sy1, sx2, sy2) then return end
         draw_tri_tex(
-            sx0, sy0, max(0.011, z0 * Z_SCALE), u0, v0,
-            sx1, sy1, max(0.011, z1 * Z_SCALE), u1, v1,
-            sx2, sy2, max(0.011, z2 * Z_SCALE), u2, v2,
+            sx0, sy0, z_map(z0), u0, v0,
+            sx1, sy1, z_map(z1), u1, v1,
+            sx2, sy2, z_map(z2), u2, v2,
             tex_id, band, 1, 15, false, false
         )
         return
@@ -117,11 +124,11 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local sax, say = cx_p1 + ax * focal, cy_p1 + ay * focal
         local sbx, sby = cx_p1 + bx * focal, cy_p1 + by * focal
         if not tri_on_screen(sx0, sy0, sax, say, sbx, sby) then return end
-        local zb_nz = max(0.011, nz * Z_SCALE)
+        local zb_nz = z_map(nz)
         draw_tri_tex(
-            sx0, sy0, max(0.011, z0 * Z_SCALE), u0, v0,
-            sax, say, zb_nz,                      au, av,
-            sbx, sby, zb_nz,                      bu, bv,
+            sx0, sy0, z_map(z0), u0, v0,
+            sax, say, zb_nz,     au, av,
+            sbx, sby, zb_nz,     bu, bv,
             tex_id, band, 1, 15, false, false
         )
     else
@@ -134,11 +141,11 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local ax, ay, au, av = x0 + (x2 - x0) * t0, y0 + (y2 - y0) * t0, u0 + (u2 - u0) * t0, v0 + (v2 - v0) * t0
         local t1 = (nz - z1) / (z2 - z1)
         local bx, by, bu, bv = x1 + (x2 - x1) * t1, y1 + (y2 - y1) * t1, u1 + (u2 - u1) * t1, v1 + (v2 - v1) * t1
-        local sx0, sy0, zb0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, max(0.011, z0 * Z_SCALE)
-        local sx1, sy1, zb1 = cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, max(0.011, z1 * Z_SCALE)
+        local sx0, sy0, zb0 = cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, z_map(z0)
+        local sx1, sy1, zb1 = cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, z_map(z1)
         local sax, say = cx_p1 + ax * focal, cy_p1 + ay * focal
         local sbx, sby = cx_p1 + bx * focal, cy_p1 + by * focal
-        local zb_nz = max(0.011, nz * Z_SCALE)
+        local zb_nz = z_map(nz)
         if tri_on_screen(sx0, sy0, sx1, sy1, sbx, sby) then
             draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 1, 15, false, false)
         end
@@ -342,15 +349,13 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
             local drew_3d = false
             if pl_tex then
                 local lon_s, lat_s
-                if r_raw >= 240.0 then
-                    lon_s, lat_s = 22, 14
-                elseif r_raw >= 110.0 then
-                    lon_s, lat_s = 18, 12
-                elseif r_raw >= 50.0 then
+                if r_raw >= 180.0 then
                     lon_s, lat_s = 14, 9
-                elseif r_raw >= 20.0 then
-                    lon_s, lat_s = 10, 6
-                elseif r_raw >= 8.0 then
+                elseif r_raw >= 80.0 then
+                    lon_s, lat_s = 12, 8
+                elseif r_raw >= 35.0 then
+                    lon_s, lat_s = 9, 6
+                elseif r_raw >= 14.0 then
                     lon_s, lat_s = 7, 4
                 else
                     lon_s, lat_s = 4, 3
@@ -365,8 +370,8 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                     draw_ring_3d_tex(state, b, ring_px, focal, cx_p1, cy_p1, sdx, sdy, sdz, ring_tex)
                 end
             elseif hw_3d and vdp.draw_tri and cz_eff >= 1.0 then
-                local zb = max(0.011, cz_eff * Z_SCALE)
-                local pr = max(0.6, min(1.5, r_p1))
+                local zb = z_map(cz_eff)
+                local pr = max(0.7, min(1.5, r_p1))
                 local band = b.self_lit and 8 or ((slz > -0.2) and 6 or 3)
                 vdp.draw_tri(p1_x - pr, p1_y - pr, zb, p1_x + pr, p1_y - pr, zb, p1_x + pr, p1_y + pr, zb, base_col, band, 1, 15, false)
                 vdp.draw_tri(p1_x - pr, p1_y - pr, zb, p1_x + pr, p1_y + pr, zb, p1_x - pr, p1_y + pr, zb, base_col, band, 1, 15, false)

@@ -81,7 +81,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
                 local dist_3d = math.sqrt(cx_o * cx_o + cy_o * cy_o + cz * cz)
                 local cz_eff = max(rad * 0.15, cz)
                 local r_p2 = ((rad or 10.0) / max(1.0, cz_eff)) * focal * 3.0
-                if r_p2 >= 1.5 then
+                if r_p2 >= 0.45 then
                     cc = cc + 1
                     local c = circles[cc]; if not c then c = {}; circles[cc] = c end
                     c.kind, c.x, c.y, c.z = kind, x, y, z

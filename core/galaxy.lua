@@ -54,23 +54,23 @@ function M.generate_system_layout(sys_info)
 
     local star = {
         name = sys_info.name .. " STAR",
-        x = 0, y = 0, z = 0, radius = 2500000,
+        x = 0, y = 0, z = 0, radius = 120000,
         col = sys_info.star_col, kind = "star",
     }
     nav_bodies[#nav_bodies + 1] = star
 
-    local ORBITS = { 8000000, 18000000, 34000000, 58000000 }
-    local KEPLER_K = 60000000.0
+    local ORBITS = { 900000, 1900000, 3200000, 5000000 }
+    local KEPLER_K = 2200000.0
     local PPAL = gdefs.PLANET_PAL
 
     for p = 1, sys_info.planet_count do
         s = lcg_next(s); local ang = ((s % 360) / 180.0) * math.pi
-        local orbit_r = ORBITS[p] or (8000000 + (p - 1) * 16000000)
+        local orbit_r = ORBITS[p] or (900000 + (p - 1) * 1400000)
         local omega = KEPLER_K / (orbit_r * math.sqrt(orbit_r))
-        s = lcg_next(s); local py = ((s % 400000) - 200000)
+        s = lcg_next(s); local py = ((s % 60000) - 30000)
         s = lcg_next(s); local pal_i = (s % #PPAL) + 1
         local is_giant = (p >= 3)
-        local rad = is_giant and (120000 + (s % 70000)) or (45000 + (s % 30000))
+        local rad = is_giant and (28000 + (s % 14000)) or (12000 + (s % 6000))
         s = lcg_next(s); local has_ring = is_giant and ((s % 2) == 0)
         s = lcg_next(s); local has_port = (p == 1) or ((s % 2) == 0)
 
@@ -127,10 +127,10 @@ function M.generate_system_layout(sys_info)
 
         if p == 1 or has_port then
             local is_citadel = (p == 1)
-            local local_r = rad + (is_citadel and 3500 or 2800)
+            local local_r = rad + (is_citadel and 1800 or 1500)
             local local_ang = ((s % 628) / 100.0)
-            local local_y = is_citadel and 240 or 280
-            local local_omega = is_citadel and 0.002 or 0.003
+            local local_y = is_citadel and 180 or 200
+            local local_omega = is_citadel and 0.004 or 0.005
             local st = {
                 name = is_citadel and (sys_info.name .. " CITADEL") or (sys_info.name .. " " .. tostring(p) .. " OUTPOST"),
                 x = px + math.cos(local_ang) * local_r,
@@ -148,8 +148,8 @@ function M.generate_system_layout(sys_info)
 
     for b = 1, 16 do
         s = lcg_next(s); local ang = ((s % 360) / 180.0) * math.pi
-        s = lcg_next(s); local r = 12000000 + (s % 14000000)
-        s = lcg_next(s); local ay = ((s % 200000) - 100000)
+        s = lcg_next(s); local r = 1300000 + (s % 1400000)
+        s = lcg_next(s); local ay = ((s % 40000) - 20000)
         local a_omega = KEPLER_K / (r * math.sqrt(r))
         belts[b] = {
             x = math.cos(ang) * r, y = ay, z = math.sin(ang) * r,
