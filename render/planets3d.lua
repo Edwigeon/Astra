@@ -290,8 +290,8 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                 ax_w, ay_w, az_w = math3d.v_norm(tilt, 0.98, tilt * 0.5)
             end
 
-            local pl_tex = (hw_3d and r_p1 >= 1.2 and cyc_rem > 85000) and get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".png") or nil
-            local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.8 and cyc_rem > 100000) and get_vram_tex("ring_band", "ring_band.png") or nil
+            local pl_tex = (hw_3d and r_p1 >= 1.2 and cyc_rem > 85000) and get_vram_tex("planet_eq_" .. tostring(ptype), "planet_eq_" .. tostring(ptype) .. ".simg") or nil
+            local ring_tex = (hw_3d and b.has_ring and r_p1 >= 1.8 and cyc_rem > 100000) and get_vram_tex("ring_band", "ring_band.simg") or nil
 
             local drew_3d = false
             if pl_tex then
