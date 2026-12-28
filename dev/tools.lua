@@ -229,10 +229,10 @@ local function draw_sphere_lab(d, sub, cx_p1, cy_p1, focal_p2, cx_p2, cy_p2, slx
                 local l0, l1, l2 = sl_a[ia], sl_a[ib], sl_a[ic]
                 if l0 < 0.96 or l1 < 0.96 or l2 < 0.96 then
                     draw_tri_tex(
-                        p0x, p0y, z_m(z0 * 0.995), l0, 0.05 + sv_a[ia] * 0.90,
-                        p1x, p1y, z_m(z1 * 0.995), l1, 0.05 + sv_a[ib] * 0.90,
-                        p2x, p2y, z_m(z2 * 0.995), l2, 0.05 + sv_a[ic] * 0.90,
-                        shadow_tex, 0, 2, 15, false, false
+                        p0x, p0y, z_m(z0 * 0.995), l0, sv_a[ia] * 3.0,
+                        p1x, p1y, z_m(z1 * 0.995), l1, sv_a[ib] * 3.0,
+                        p2x, p2y, z_m(z2 * 0.995), l2, sv_a[ic] * 3.0,
+                        shadow_tex, 0, 2, 15, true, false
                     )
                 end
             else

@@ -99,8 +99,9 @@ local function z_map(z)
     return zs
 end
 
-local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, tex_id, band, op, focal, cx_p1, cy_p1, draw_tri_tex)
+local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, tex_id, band, op, focal, cx_p1, cy_p1, draw_tri_tex, wrap_uv)
     local nz = 1.0
+    local wrap = wrap_uv == true
     local i0, i1, i2 = (z0 >= nz), (z1 >= nz), (z2 >= nz)
     local inside = (i0 and 1 or 0) + (i1 and 1 or 0) + (i2 and 1 or 0)
     if inside == 0 then return end
@@ -109,7 +110,7 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
             cx_p1 + (x0 / z0) * focal, cy_p1 + (y0 / z0) * focal, z_map(z0), u0, v0,
             cx_p1 + (x1 / z1) * focal, cy_p1 + (y1 / z1) * focal, z_map(z1), u1, v1,
             cx_p1 + (x2 / z2) * focal, cy_p1 + (y2 / z2) * focal, z_map(z2), u2, v2,
-            tex_id, band, 2, op, false, false
+            tex_id, band, 2, op, wrap, false
         )
         return
     end
@@ -131,7 +132,7 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
             sx0, sy0, z_map(z0), u0, v0,
             sax, say, zb_nz,     au, av,
             sbx, sby, zb_nz,     bu, bv,
-            tex_id, band, 2, op, false, false
+            tex_id, band, 2, op, wrap, false
         )
     else
         if not i0 then
@@ -148,8 +149,8 @@ local function emit_tri_tex_clipped(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, 
         local sax, say = cx_p1 + ax * focal, cy_p1 + ay * focal
         local sbx, sby = cx_p1 + bx * focal, cy_p1 + by * focal
         local zb_nz = z_map(nz)
-        draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 2, op, false, false)
-        draw_tri_tex(sx0, sy0, zb0, u0, v0, sbx, sby, zb_nz, bu, bv, sax, say, zb_nz, au, av, tex_id, band, 2, op, false, false)
+        draw_tri_tex(sx0, sy0, zb0, u0, v0, sx1, sy1, zb1, u1, v1, sbx, sby, zb_nz, bu, bv, tex_id, band, 2, op, wrap, false)
+        draw_tri_tex(sx0, sy0, zb0, u0, v0, sbx, sby, zb_nz, bu, bv, sax, say, zb_nz, au, av, tex_id, band, 2, op, wrap, false)
     end
 end
 
@@ -280,10 +281,10 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
                 local l0, l1, l2 = SP_L[ia], SP_L[ib], SP_L[ic]
                 if l0 < 0.96 or l1 < 0.96 or l2 < 0.96 then
                     emit_tri_tex_clipped(
-                        x0, y0, z0 * 0.995, l0, 0.05 + SP_V[ia] * 0.90,
-                        x1, y1, z1 * 0.995, l1, 0.05 + SP_V[ib] * 0.90,
-                        x2, y2, z2 * 0.995, l2, 0.05 + SP_V[ic] * 0.90,
-                        shadow_tex, 0, 15, focal, cx_p1, cy_p1, draw_tri_tex
+                        x0, y0, z0 * 0.995, l0, SP_V[ia] * 3.0,
+                        x1, y1, z1 * 0.995, l1, SP_V[ib] * 3.0,
+                        x2, y2, z2 * 0.995, l2, SP_V[ic] * 3.0,
+                        shadow_tex, 0, 15, focal, cx_p1, cy_p1, draw_tri_tex, true
                     )
                 end
             else
