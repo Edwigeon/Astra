@@ -1,14 +1,14 @@
 -- =============================================================================
--- Astra Initial State Factory & Starfield Setup
+-- Astra Initial State Factory & Starfield Setup (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local ctrl     = load_mod("data/controls.dat")
-local save     = load_mod("core/save")
+const load_mod = _G._astra_load_mod or require
+const ctrl     = load_mod("data/controls.dat")
+const save     = load_mod("core/save")
 
-local M = {}
+const M = {}
 
 function M.new()
-    local state = {
+    const state = {
         phase = "TITLE",
         time = 0,
         wave = 1,

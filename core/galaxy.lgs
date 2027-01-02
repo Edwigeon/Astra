@@ -1,10 +1,10 @@
 -- =============================================================================
--- Astra Procedural Galaxy Generator, Keplerian Layout & Route Planner
+-- Astra Procedural Galaxy Generator, Keplerian Layout & Route Planner (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local gdefs    = load_mod("data/galaxy_defs.dat")
+const load_mod = _G._astra_load_mod or require
+const gdefs    = load_mod("data/galaxy_defs.dat")
 
-local M = {}
+const M = {}
 
 M.NUM_SYSTEMS  = gdefs.NUM_SYSTEMS
 M.DEFAULT_SEED = gdefs.DEFAULT_SEED
@@ -15,23 +15,23 @@ end
 
 function M.build_galaxy(seed)
     local s = math.floor(seed or M.DEFAULT_SEED) % 2147483648
-    local systems = {}
-    local SA, SB, SC = gdefs.SYL_A, gdefs.SYL_B, gdefs.SYL_C
-    local EC, GV, ST = gdefs.ECONOMIES, gdefs.GOVS, gdefs.STAR_COLS
+    const systems = {}
+    const SA, SB, SC = gdefs.SYL_A, gdefs.SYL_B, gdefs.SYL_C
+    const EC, GV, ST = gdefs.ECONOMIES, gdefs.GOVS, gdefs.STAR_COLS
 
     for i = 1, M.NUM_SYSTEMS do
-        s = lcg_next(s); local a = (s % #SA) + 1
-        s = lcg_next(s); local b = (s % #SB) + 1
-        s = lcg_next(s); local c = (s % #SC) + 1
-        local raw = SA[a] .. SB[b] .. SC[c]
-        local name = raw:sub(1, 1):upper() .. raw:sub(2)
+        s = lcg_next(s); const a = (s % #SA) + 1
+        s = lcg_next(s); const b = (s % #SB) + 1
+        s = lcg_next(s); const c = (s % #SC) + 1
+        const raw = SA[a] .. SB[b] .. SC[c]
+        const name = raw:sub(1, 1):upper() .. raw:sub(2)
 
-        s = lcg_next(s); local gx = 6 + (s % 89)
-        s = lcg_next(s); local gy = 6 + (s % 89)
-        s = lcg_next(s); local econ_idx = (s % #EC) + 1
-        s = lcg_next(s); local gov_idx = (s % #GV) + 1
-        s = lcg_next(s); local star_idx = (s % #ST) + 1
-        s = lcg_next(s); local p_count = 2 + (s % 3)
+        s = lcg_next(s); const gx = 6 + (s % 89)
+        s = lcg_next(s); const gy = 6 + (s % 89)
+        s = lcg_next(s); const econ_idx = (s % #EC) + 1
+        s = lcg_next(s); const gov_idx = (s % #GV) + 1
+        s = lcg_next(s); const star_idx = (s % #ST) + 1
+        s = lcg_next(s); const p_count = 2 + (s % 3)
 
         systems[i] = {
             id = i, seed = s, name = name, gx = gx, gy = gy,
@@ -43,42 +43,42 @@ function M.build_galaxy(seed)
 end
 
 function M.dist_ly(sys_a, sys_b)
-    local dx = sys_a.gx - sys_b.gx
-    local dy = sys_a.gy - sys_b.gy
+    const dx = sys_a.gx - sys_b.gx
+    const dy = sys_a.gy - sys_b.gy
     return math.sqrt(dx * dx + dy * dy) * 0.25
 end
 
 function M.generate_system_layout(sys_info)
     local s = sys_info.seed
-    local planets, stations, belts, nav_bodies = {}, {}, {}, {}
+    const planets, stations, belts, nav_bodies = {}, {}, {}, {}
 
-    local star = {
+    const star = {
         name = sys_info.name .. " STAR",
         x = 0, y = 0, z = 0, radius = 120000,
         col = sys_info.star_col, kind = "star",
     }
     nav_bodies[#nav_bodies + 1] = star
 
-    local ORBITS = { 900000, 1900000, 3200000, 5000000 }
-    local KEPLER_K = 2200000.0
-    local PPAL = gdefs.PLANET_PAL
+    const ORBITS = { 900000, 1900000, 3200000, 5000000 }
+    const KEPLER_K = 2200000.0
+    const PPAL = gdefs.PLANET_PAL
 
     for p = 1, sys_info.planet_count do
-        s = lcg_next(s); local ang = ((s % 360) / 180.0) * math.pi
-        local orbit_r = ORBITS[p] or (900000 + (p - 1) * 1400000)
-        local omega = KEPLER_K / (orbit_r * math.sqrt(orbit_r))
-        s = lcg_next(s); local py = ((s % 60000) - 30000)
-        s = lcg_next(s); local pal_i = (s % #PPAL) + 1
-        local is_giant = (p >= 3)
-        local rad = is_giant and (28000 + (s % 14000)) or (12000 + (s % 6000))
-        s = lcg_next(s); local has_ring = is_giant and ((s % 2) == 0)
-        s = lcg_next(s); local has_port = (p == 1) or ((s % 2) == 0)
+        s = lcg_next(s); const ang = ((s % 360) / 180.0) * math.pi
+        const orbit_r = ORBITS[p] or (900000 + (p - 1) * 1400000)
+        const omega = KEPLER_K / (orbit_r * math.sqrt(orbit_r))
+        s = lcg_next(s); const py = ((s % 60000) - 30000)
+        s = lcg_next(s); const pal_i = (s % #PPAL) + 1
+        const is_giant = (p >= 3)
+        const rad = is_giant and (28000 + (s % 14000)) or (12000 + (s % 6000))
+        s = lcg_next(s); const has_ring = is_giant and ((s % 2) == 0)
+        s = lcg_next(s); const has_port = (p == 1) or ((s % 2) == 0)
 
-        local px = math.cos(ang) * orbit_r
-        local pz = math.sin(ang) * orbit_r
-        s = lcg_next(s); local r_tilt = (((s % 40) - 20) / 100.0)
-        local r_len = math.sqrt(r_tilt * r_tilt + 0.94 * 0.94 + 0.22 * 0.22)
-        local pl = {
+        const px = math.cos(ang) * orbit_r
+        const pz = math.sin(ang) * orbit_r
+        s = lcg_next(s); const r_tilt = (((s % 40) - 20) / 100.0)
+        const r_len = math.sqrt(r_tilt * r_tilt + 0.94 * 0.94 + 0.22 * 0.22)
+        const pl = {
             name = sys_info.name .. " " .. tostring(p),
             x = px, y = py, z = pz,
             orbit_r = orbit_r, ang = ang, omega = omega, radius = rad,
@@ -88,11 +88,11 @@ function M.generate_system_layout(sys_info)
             ports = {},
         }
         if not is_giant then
-            s = lcg_next(s); local p_ang = ((s % 360) / 180.0) * math.pi
-            local p_lat = (((s % 60) - 30) / 100.0)
-            local cl = math.cos(p_lat)
-            local p_nx, p_ny, p_nz = math.cos(p_ang) * cl, math.sin(p_lat), math.sin(p_ang) * cl
-            local port = {
+            s = lcg_next(s); const p_ang = ((s % 360) / 180.0) * math.pi
+            const p_lat = (((s % 60) - 30) / 100.0)
+            const cl = math.cos(p_lat)
+            const p_nx, p_ny, p_nz = math.cos(p_ang) * cl, math.sin(p_lat), math.sin(p_ang) * cl
+            const port = {
                 name = sys_info.name .. " " .. tostring(p) .. " CITY",
                 kind = "surface_port",
                 host_planet = pl.name,
@@ -110,9 +110,9 @@ function M.generate_system_layout(sys_info)
         nav_bodies[#nav_bodies + 1] = pl
 
         if has_ring then
-            local r_dist = rad * 1.68
-            local rx_pt = px + math.cos(ang + 0.5) * r_dist
-            local rz_pt = pz + math.sin(ang + 0.5) * r_dist
+            const r_dist = rad * 1.68
+            const rx_pt = px + math.cos(ang + 0.5) * r_dist
+            const rz_pt = pz + math.sin(ang + 0.5) * r_dist
             nav_bodies[#nav_bodies + 1] = {
                 name = pl.name .. " RING",
                 kind = "ring",
@@ -126,12 +126,12 @@ function M.generate_system_layout(sys_info)
         end
 
         if p == 1 or has_port then
-            local is_citadel = (p == 1)
-            local local_r = rad * (is_citadel and 3.0 or 2.5)
-            local local_ang = ((s % 628) / 100.0)
-            local local_y = is_citadel and 240 or 220
-            local local_omega = is_citadel and 0.004 or 0.005
-            local st = {
+            const is_citadel = (p == 1)
+            const local_r = rad * (is_citadel and 3.0 or 2.5)
+            const local_ang = ((s % 628) / 100.0)
+            const local_y = is_citadel and 240 or 220
+            const local_omega = is_citadel and 0.004 or 0.005
+            const st = {
                 name = is_citadel and (sys_info.name .. " CITADEL") or (sys_info.name .. " " .. tostring(p) .. " OUTPOST"),
                 x = px + math.cos(local_ang) * local_r,
                 y = py + local_y,
@@ -147,10 +147,10 @@ function M.generate_system_layout(sys_info)
     end
 
     for b = 1, 16 do
-        s = lcg_next(s); local ang = ((s % 360) / 180.0) * math.pi
-        s = lcg_next(s); local r = 1300000 + (s % 1400000)
-        s = lcg_next(s); local ay = ((s % 40000) - 20000)
-        local a_omega = KEPLER_K / (r * math.sqrt(r))
+        s = lcg_next(s); const ang = ((s % 360) / 180.0) * math.pi
+        s = lcg_next(s); const r = 1300000 + (s % 1400000)
+        s = lcg_next(s); const ay = ((s % 40000) - 20000)
+        const a_omega = KEPLER_K / (r * math.sqrt(r))
         belts[b] = {
             x = math.cos(ang) * r, y = ay, z = math.sin(ang) * r,
             orbit_r = r, ang = ang, omega = a_omega,
@@ -177,9 +177,9 @@ function M.find_route(systems, start_id, goal_id, max_jump_ly)
     if not systems or not start_id or not goal_id or start_id == goal_id then
         return { start_id }, 0, true
     end
-    local n = #systems
-    local max_r = math.max(1.0, max_jump_ly or 14.0)
-    local dist, prev, visited = {}, {}, {}
+    const n = #systems
+    const max_r = math.max(1.0, max_jump_ly or 14.0)
+    const dist, prev, visited = {}, {}, {}
     for i = 1, n do dist[i] = 1e9 end
     dist[start_id] = 0
 
@@ -190,12 +190,12 @@ function M.find_route(systems, start_id, goal_id, max_jump_ly)
         end
         if not u or u == goal_id then break end
         visited[u] = true
-        local su = systems[u]
+        const su = systems[u]
         for v = 1, n do
             if not visited[v] then
-                local d = M.dist_ly(su, systems[v])
+                const d = M.dist_ly(su, systems[v])
                 if d <= max_r then
-                    local alt = dist[u] + d
+                    const alt = dist[u] + d
                     if alt < dist[v] then dist[v] = alt; prev[v] = u end
                 end
             end
@@ -204,7 +204,7 @@ function M.find_route(systems, start_id, goal_id, max_jump_ly)
 
     if dist[goal_id] >= 1e8 then return nil, 0, false end
 
-    local path = {}
+    const path = {}
     local cur = goal_id
     while cur do
         table.insert(path, 1, cur)
