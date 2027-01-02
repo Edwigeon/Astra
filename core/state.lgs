@@ -7,7 +7,7 @@ const save     = load_mod("core/save")
 
 const M = {}
 
-function M.new()
+function M.new(): table
     const state = {
         phase = "TITLE",
         time = 0,

@@ -9,11 +9,11 @@ const M = {}
 M.NUM_SYSTEMS  = gdefs.NUM_SYSTEMS
 M.DEFAULT_SEED = gdefs.DEFAULT_SEED
 
-local function lcg_next(s)
+local function lcg_next(s: number): number
     return (s * 1103515245 + 12345) % 2147483648
 end
 
-function M.build_galaxy(seed)
+function M.build_galaxy(seed: number?): table
     local s = math.floor(seed or M.DEFAULT_SEED) % 2147483648
     const systems = {}
     const SA, SB, SC = gdefs.SYL_A, gdefs.SYL_B, gdefs.SYL_C
@@ -42,13 +42,13 @@ function M.build_galaxy(seed)
     return systems
 end
 
-function M.dist_ly(sys_a, sys_b)
+function M.dist_ly(sys_a: table, sys_b: table): number
     const dx = sys_a.gx - sys_b.gx
     const dy = sys_a.gy - sys_b.gy
     return math.sqrt(dx * dx + dy * dy) * 0.25
 end
 
-function M.generate_system_layout(sys_info)
+function M.generate_system_layout(sys_info: table): table
     local s = sys_info.seed
     const planets, stations, belts, nav_bodies = {}, {}, {}, {}
 
@@ -173,7 +173,7 @@ function M.generate_system_layout(sys_info)
     }
 end
 
-function M.find_route(systems, start_id, goal_id, max_jump_ly)
+function M.find_route(systems: table?, start_id: number?, goal_id: number?, max_jump_ly: number?)
     if not systems or not start_id or not goal_id or start_id == goal_id then
         return { start_id }, 0, true
     end

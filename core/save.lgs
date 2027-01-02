@@ -4,10 +4,10 @@
 -- =============================================================================
 const M = {}
 
-const SAVE_SLOT  = "commander"
-const SCHEMA_VER = 1
+const SAVE_SLOT: string  = "commander"
+const SCHEMA_VER: number = 1
 
-function M.exists()
+function M.exists(): boolean
     const storage = _G.storage
     if storage and storage.exists then
         const ok, found = pcall(storage.exists, SAVE_SLOT)
@@ -16,7 +16,7 @@ function M.exists()
     return false
 end
 
-function M.build_snapshot(state)
+function M.build_snapshot(state: table): table
     return {
         version = SCHEMA_VER,
         galaxy_seed = state.galaxy_seed,
@@ -53,7 +53,7 @@ function M.build_snapshot(state)
     }
 end
 
-function M.save_game(state)
+function M.save_game(state: table): boolean
     const storage = _G.storage
     if not storage or not storage.save_table then return false end
     const snap = M.build_snapshot(state)
@@ -61,7 +61,7 @@ function M.save_game(state)
     return ok and saved == true
 end
 
-function M.load_snapshot()
+function M.load_snapshot(): table?
     const storage = _G.storage
     if not storage or not storage.load_table then return nil end
     const ok, tbl = pcall(storage.load_table, SAVE_SLOT)

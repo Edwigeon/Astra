@@ -3,17 +3,17 @@
 -- =============================================================================
 const M = {}
 
-function M.v_norm(x, y, z)
+function M.v_norm(x: number, y: number, z: number)
     const l = math.sqrt(x * x + y * y + z * z)
     if l < 1e-6 then return 0, 0, 1 end
     return x / l, y / l, z / l
 end
 
-function M.v_cross(ax, ay, az, bx, by, bz)
+function M.v_cross(ax: number, ay: number, az: number, bx: number, by: number, bz: number)
     return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
 end
 
-function M.rot_pair(ax, ay, az, bx, by, bz, a)
+function M.rot_pair(ax: number, ay: number, az: number, bx: number, by: number, bz: number, a: number)
     const c, s = math.cos(a), math.sin(a)
     const na_x = ax * c + bx * s
     const na_y = ay * c + by * s
@@ -24,7 +24,7 @@ function M.rot_pair(ax, ay, az, bx, by, bz, a)
     return na_x, na_y, na_z, nb_x, nb_y, nb_z
 end
 
-function M.world_to_cam(state, wx, wy, wz)
+function M.world_to_cam(state: table, wx: number, wy: number, wz: number)
     const dx = wx - state.px
     const dy = wy - state.py
     const dz = wz - state.pz
@@ -34,7 +34,7 @@ function M.world_to_cam(state, wx, wy, wz)
     return cx, cy, cz
 end
 
-function M.dir_to_cam(state, dx, dy, dz)
+function M.dir_to_cam(state: table, dx: number, dy: number, dz: number)
     const cx = dx * state.rx + dy * state.ry + dz * state.rz
     const cy = -(dx * state.ux + dy * state.uy + dz * state.uz)
     const cz = dx * state.fx + dy * state.fy + dz * state.fz

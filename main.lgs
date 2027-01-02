@@ -17,7 +17,15 @@ if not BASE_DIR and _G.app and _G.app.current_sapp and _G.app.current_sapp() the
 end
 _G._astra_base_dir = BASE_DIR or "user://astra/"
 
-local function load_mod(name)
+local function trace_error(err: any): string
+    const msg = tostring(err)
+    if _G.debug and _G.debug.traceback then
+        return _G.debug.traceback(msg, 2)
+    end
+    return msg
+end
+
+local function load_mod(name: string)
     if MOD_CACHE[name] != nil then return MOD_CACHE[name] end
     local rel = name:match("%.[^/]+$") and name or (name .. ".lua")
     local fs = _G.fs
@@ -30,7 +38,8 @@ local function load_mod(name)
         if src then
             local fn, err = load(src, p)
             if fn then
-                local res = fn()
+                local ok, res = xpcall(fn, trace_error)
+                if not ok then error(res) end
                 MOD_CACHE[name] = res
                 return res
             else
@@ -44,7 +53,8 @@ local function load_mod(name)
             local src = f:read("*a"); f:close()
             local fn, err = load(src, rel)
             if fn then
-                local res = fn()
+                local ok, res = xpcall(fn, trace_error)
+                if not ok then error(res) end
                 MOD_CACHE[name] = res
                 return res
             else

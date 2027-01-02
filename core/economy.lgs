@@ -11,56 +11,56 @@ const M = {}
 M.COMMODITIES = comm_d.COMMODITIES
 M.UPGRADES    = comm_d.UPGRADES
 
-function M.get_upgrade_tier(state, id)
+function M.get_upgrade_tier(state: table, id: string): number
     const u = state.upgrades and state.upgrades[id]
     if u != nil then return u end
     if id == "autodock" then return 2 end
     return 1
 end
 
-function M.has_autodock(state)
+function M.has_autodock(state: table): boolean
     return M.get_upgrade_tier(state, "autodock") >= 2
 end
 
-function M.has_fuel_scoop(state)
+function M.has_fuel_scoop(state: table): boolean
     return M.get_upgrade_tier(state, "scoop") >= 2
 end
 
-function M.get_cargo_cap(state)
+function M.get_cargo_cap(state: table): number
     const ship = ships.get_ship(state.ship_id)
     const tier = M.get_upgrade_tier(state, "cargo")
     const bonus = (tier == 3) and 16 or ((tier == 2) and 8 or 0)
     return (ship.cargo_cap or 8) + bonus
 end
 
-function M.get_max_fuel(state)
+function M.get_max_fuel(state: table): number
     const ship = ships.get_ship(state.ship_id)
     const tier = M.get_upgrade_tier(state, "fsd")
     const bonus = (tier >= 2) and 6.0 or 0.0
     return (ship.max_fuel or 14.0) + bonus
 end
 
-function M.get_max_shield(state)
+function M.get_max_shield(state: table): number
     const ship = ships.get_ship(state.ship_id)
     const tier = M.get_upgrade_tier(state, "shield")
     const mult = (tier == 3) and 1.75 or ((tier == 2) and 1.35 or 1.0)
     return math.floor((ship.shield_max or 100) * mult)
 end
 
-function M.get_max_hull(state)
+function M.get_max_hull(state: table): number
     const ship = ships.get_ship(state.ship_id)
     const tier = M.get_upgrade_tier(state, "hull")
     const mult = (tier == 3) and 1.80 or ((tier == 2) and 1.40 or 1.0)
     return math.floor((ship.hull_max or 100) * mult)
 end
 
-function M.cargo_used(state)
+function M.cargo_used(state: table): number
     local tot = 0
     for _, qty in pairs(state.cargo or {}) do tot += (qty or 0) end
     return tot
 end
 
-function M.get_commodity_price(sys_info, comm_idx, station_seed)
+function M.get_commodity_price(sys_info: table?, comm_idx: number, station_seed: number?)
     const c = M.COMMODITIES[comm_idx]
     if not c then return 0, 0, 0 end
     local mult = 1.0
@@ -83,7 +83,7 @@ function M.get_commodity_price(sys_info, comm_idx, station_seed)
     return price, delta, stock
 end
 
-function M.buy_commodity(state, comm_idx, sys_info)
+function M.buy_commodity(state: table, comm_idx: number, sys_info: table?)
     const c = M.COMMODITIES[comm_idx]
     if not c then return false, "INVALID" end
     const price, _, stock = M.get_commodity_price(sys_info, comm_idx, 0)
@@ -96,7 +96,7 @@ function M.buy_commodity(state, comm_idx, sys_info)
     return true, string.format("BOUGHT 1T %s (-%dCR)", c.name, price)
 end
 
-function M.sell_commodity(state, comm_idx, sys_info)
+function M.sell_commodity(state: table, comm_idx: number, sys_info: table?)
     const c = M.COMMODITIES[comm_idx]
     if not c then return false, "INVALID" end
     const held = state.cargo and state.cargo[c.id] or 0
@@ -107,7 +107,7 @@ function M.sell_commodity(state, comm_idx, sys_info)
     return true, string.format("SOLD 1T %s (+%dCR)", c.name, price)
 end
 
-function M.generate_station_missions(state, station)
+function M.generate_station_missions(state: table, station: table?): table
     const cur_id = state.sys_id or 1
     const cur = state.galaxy and state.galaxy[cur_id]
     if not cur or not state.galaxy then return {} end
@@ -160,7 +160,7 @@ function M.generate_station_missions(state, station)
     return list
 end
 
-function M.check_docked_missions(state)
+function M.check_docked_missions(state: table)
     local completed, payout = 0, 0
     const active = state.missions or {}
     for i = #active, 1, -1 do
