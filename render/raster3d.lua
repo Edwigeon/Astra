@@ -130,9 +130,48 @@ local function clip_tri_near(fcount, x1, y1, z1, x2, y2, z2, x3, y3, z3, col, ba
     end
 end
 
+local VRAM_MESHES = {}
+
+local function get_vram_mesh(vdp, mesh)
+    local cached = VRAM_MESHES[mesh]
+    if cached ~= nil then
+        return cached or nil
+    end
+    local faces = mesh.f
+    local base_col = mesh.col or 40
+    local packed_faces = {}
+    for i = 1, #faces do
+        local fc = faces[i]
+        packed_faces[i] = { fc[1], fc[2], fc[3], fc[4] or base_col }
+    end
+    local ok, id = pcall(vdp.load_mesh, mesh.v, packed_faces, base_col, 0)
+    if ok and id then
+        VRAM_MESHES[mesh] = id
+        return id
+    end
+    VRAM_MESHES[mesh] = false
+    return nil
+end
+
 function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_override, scale, self_lit, focal, cx_p1, cy_p1, min_x, min_y, max_x, max_y, z_min, z_max)
     local verts, faces = mesh.v, mesh.f
     local sc = scale or 1.0
+    local vdp = _G.vdp
+    if vdp and vdp.load_mesh and vdp.draw_mesh and (not z_min and not z_max) and (not edge_override) then
+        local wx, wy, wz = math3d.world_to_cam(state, ox, oy, oz)
+        local mid = get_vram_mesh(vdp, mesh)
+        if mid and wz > 0.5 then
+            local _, _, _, slx, sly, slz = lighting.star_dir(state, ox, oy, oz)
+            local col_arg = override_col
+            local drawn = vdp.draw_mesh(
+                mid, wx, wy, wz, rx, ry, rz, sc,
+                focal * 3.0, cx_p1 * 3.0, cy_p1 * 3.0, 2,
+                col_arg, false, slx, sly, slz, 15, false
+            )
+            if drawn and drawn > 0 then return end
+        end
+    end
+
     local crx, srx = cos(rx), sin(rx)
     local cry, sry = cos(ry), sin(ry)
     local crz, srz = cos(rz), sin(rz)
@@ -156,7 +195,6 @@ function M.render_mesh(state, mesh, ox, oy, oz, rx, ry, rz, override_col, edge_o
 
     local _, _, _, slx, sly, slz = lighting.star_dir(state, ox, oy, oz)
 
-    local vdp = _G.vdp
     local use_hw = (vdp and vdp.draw_tri and vdp.clear_zbuffer) and (not z_min and not z_max)
 
     for i = 1, #faces do

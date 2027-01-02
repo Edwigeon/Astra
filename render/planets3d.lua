@@ -74,15 +74,13 @@ local function get_vram_tex(key, png_name)
 
     local last_err = "NOT_FOUND"
     for _, p in ipairs(try_paths) do
-        if not (fs and fs.exists) or fs.exists(p) then
-            local ok, tid, err = pcall(vdp.load_texture, p)
-            if ok and tid then
-                VRAM_TEX[key] = tid
-                LAST_3D_STATUS = "OK:" .. tostring(tid)
-                return tid
-            end
-            last_err = tostring(err or tid or "nil")
+        local ok, tid, err = pcall(vdp.load_texture, p)
+        if ok and tid then
+            VRAM_TEX[key] = tid
+            LAST_3D_STATUS = "OK:" .. tostring(tid)
+            return tid
         end
+        last_err = tostring(err or tid or "nil")
     end
     LAST_3D_STATUS = "ERR:" .. last_err:sub(1, 18)
     VRAM_TEX[key] = false
@@ -480,7 +478,7 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     end
     local has_occ = (occ_cam ~= nil and #occ_cam > 0)
     local needs_extra_shadow = has_ring or has_occ
-    local r_in2, r_out2 = (b.rad * 1.30)^2, (b.rad * 2.08)^2
+    local r_in2, r_out2 = (b.rad * 1.30) ** 2, (b.rad * 2.08) ** 2
     local inv_f = 1.0 / focal_p2
     local ring_shadow_fn = lighting.ring_shadow_factor
     local eclipse_fn = lighting.sphere_eclipse_factor

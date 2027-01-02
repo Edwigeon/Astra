@@ -341,8 +341,34 @@ local function run_standalone()
     end
 end
 
-if task and task.spawn then
+local function step_and_draw_frame()
+    if state.phase == "DEV_TOOLS" and dev_tools then
+        dev_tools.step(state, 1.0 / 60.0)
+        dev_tools.draw(state, 0, 0, 720, 432)
+    elseif state.phase == "TITLE" or not sim then
+        state.time = (state.time or 0) + (1.0 / 60.0)
+        poll_title_gamepad(state)
+        menu_m.draw_title_scene(state, 0, 0, 720, 432)
+    else
+        input_m.poll_gamepad(state)
+        if input and input.pointer_wheel then
+            local _, wy = input.pointer_wheel()
+            if wy and wy ~= 0 then sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07) end
+        end
+        input_m.update_mouse_flight(state, 0, 0, 720, 432)
+        sim.step_sim(state, 1.0 / 60.0)
+        renderer.draw_frame(state, 0, 0, 720, 432)
+    end
+end
+
+_G.at32_tick = function()
+    -- Process stays alive; frame simulation and rendering run in at32_render.
+end
+
+_G.at32_render = function()
+    step_and_draw_frame()
+end
+
+if _G.task and _G.task.spawn and _G.sc32_render ~= nil then
     task.spawn(run_standalone, "elite32_standalone")
-else
-    run_standalone()
 end
