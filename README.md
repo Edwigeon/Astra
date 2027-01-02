@@ -8,7 +8,7 @@ An open-world retro-32-bit space simulation game built for the **Atlas Systems A
 - **Hybrid Dual-Plane Prisma VDP Rendering**:
   - **Plane 1 (`240×144`)**: 3D starfield and deep-space backdrop.
   - **Plane 2 (`720×432`)**: Hardware Z-buffered textured planets, analytical terminator shadows, rings, VRAM-resident 3D meshes (`vdp.load_mesh` / `vdp.draw_mesh`), crisp 1:1 HD cockpit canopy, avionics, 3D scanner disc, nav computer, and translucent Bayer-dithered overlays.
-- **Persistent Commander Log**: Non-executable binary save format (`ASTS` v1 with FNV-1a checksum at `user://.config/astra_save.bin`), `[H]` Flight Manual & Settings, mouse-wheel throttle, right-click nav lock, and gamepad support.
+- **Persistent Commander Log**: Non-executable binary save format (`ASTS` v1 with FNV-1a checksum at `user://.config/astra_save.sav`), `[H]` Flight Manual & Settings, mouse-wheel throttle, right-click nav lock, and gamepad support.
 
 ## Controls
 | Input | Action |

@@ -1,11 +1,11 @@
 -- =============================================================================
--- Astra Persistent Commander Save / Load (user://.config/astra_save.bin) (Logos)
+-- Astra Persistent Commander Save / Load (user://.config/astra_save.sav) (Logos)
 -- Non-executable binary format ("ASTS" v1) with FNV-1a integrity checksum.
 -- No load()/eval() is ever called on save data.
 -- =============================================================================
 const M = {}
 
-const SAVE_PATH = "user://.config/astra_save.bin"
+const SAVE_PATH = "user://.config/astra_save.sav"
 const SAVE_SLOT = 0
 
 const MAGIC = "ASTS"
