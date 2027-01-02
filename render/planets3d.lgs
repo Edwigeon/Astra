@@ -1,15 +1,15 @@
 -- =============================================================================
--- Astra Plane 1 (240x144) Hardware 3D Textured Planet & Ring Renderer
+-- Astra Plane 1 (240x144) Hardware 3D Textured Planet & Ring Renderer (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local math3d   = load_mod("core/math3d")
-local lighting = load_mod("render/lighting")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
+const math3d   = load_mod("core/math3d")
+const lighting = load_mod("render/lighting")
 
-local M = {}
+const M = {}
 
-local floor, abs, min, max, sqrt = math.floor, math.abs, math.min, math.max, math.sqrt
-local sin, cos, pi = math.sin, math.cos, math.pi
+const floor, abs, min, max, sqrt = math.floor, math.abs, math.min, math.max, math.sqrt
+const sin, cos, pi = math.sin, math.cos, math.pi
 
 local VRAM_TEX = {}
 local LAST_3D_STATUS = "INIT"
@@ -33,7 +33,7 @@ end
 
 local function get_vram_tex(key, png_name)
     local cached = VRAM_TEX[key]
-    if cached ~= nil then return cached or nil end
+    if cached != nil then return cached or nil end
     local vdp = _G.vdp
     if not vdp then LAST_3D_STATUS = "NO_VDP"; VRAM_TEX[key] = false; return nil end
     if not vdp.load_texture then LAST_3D_STATUS = "NO_LOADTEX"; VRAM_TEX[key] = false; return nil end
@@ -65,7 +65,7 @@ local function get_vram_tex(key, png_name)
             for _, entry in ipairs(entries) do
                 local name = type(entry) == "table" and (entry.name or entry.path) or tostring(entry)
                 name = name:gsub("/$", "")
-                if name ~= "" and name ~= "." and name ~= ".." then
+                if name != "" and name != "." and name != ".." then
                     add_candidate("user://" .. name .. "/assets/textures/" .. png_name)
                 end
             end
@@ -87,9 +87,9 @@ local function get_vram_tex(key, png_name)
     return nil
 end
 
-local Z_SCALE = 0.01
-local SP_X, SP_Y, SP_Z, SP_U, SP_V, SP_L = {}, {}, {}, {}, {}, {}
-local SP_SX, SP_SY, SP_SZB, SP_IN = {}, {}, {}, {}
+const Z_SCALE = 0.01
+const SP_X, SP_Y, SP_Z, SP_U, SP_V, SP_L = {}, {}, {}, {}, {}, {}
+const SP_SX, SP_SY, SP_SZB, SP_IN = {}, {}, {}, {}
 
 local function z_map(z)
     local zs = z * Z_SCALE
@@ -256,7 +256,7 @@ local function dither_ring_tri_shadow(
                     end
                 end
             end
-            if op ~= run_op then
+            if op != run_op then
                 if run_op > 0 and x > run_x then
                     if run_op >= 15 then
                         fill_rect(run_x, y, x - run_x, h_row, pal.COL_VOID, 2)
@@ -476,7 +476,7 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
     if has_ring then
         rnx, rny, rnz = math3d.dir_to_cam(state, b.ring_nx or 0.15, b.ring_ny or 0.96, b.ring_nz or 0.22)
     end
-    local has_occ = (occ_cam ~= nil and #occ_cam > 0)
+    local has_occ = (occ_cam != nil and #occ_cam > 0)
     local needs_extra_shadow = has_ring or has_occ
     local r_in2, r_out2 = (b.rad * 1.30) ** 2, (b.rad * 2.08) ** 2
     local inv_f = 1.0 / focal_p2
@@ -622,7 +622,7 @@ local function draw_planet_analytical_dither(state, b, sx, sy, ir, focal_p2, cx_
                                 end
                             end
                         end
-                        if op ~= run_op then
+                        if op != run_op then
                             if run_op > 0 and x > run_x then
                                 fill_dither(run_x, y, x - run_x, h_row, pal.COL_VOID, run_op, 2)
                             end
@@ -783,7 +783,7 @@ local function draw_planet_3d_tex(state, b, focal, cx_p1, cy_p1, ax_w, ay_w, az_
     return true
 end
 
-local OCC_CAM, OCC_WORLD = {}, {}
+const OCC_CAM, OCC_WORLD = {}, {}
 
 -- Depth-tested camera-facing 2D billboard using the shared 256x256 Bayer-dithered
 -- radial star_glow.simg mask. Drawn slightly behind the star's front sphere so:
@@ -850,7 +850,7 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                 local brad = b.rad
                 for j = 1, #list do
                     local ob = list[j]
-                    if ob ~= b and not ob.self_lit then
+                    if ob != b and not ob.self_lit then
                         local dx, dy, dz = ob.x - b.x, ob.y - b.y, ob.z - b.z
                         local proj = dx * sdx + dy * sdy + dz * sdz
                         if proj > 0.0 then
@@ -919,7 +919,7 @@ function M.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
                 end
 
                 local c_dist2 = b.cx_o * b.cx_o + b.cy_o * b.cy_o + b.cz * b.cz
-                local use_analytical = (not b.self_lit) and (vdp.fill_rect_dither ~= nil) and (ir >= 6) and (c_dist2 > b.rad * b.rad * 1.04) and (budget_frac > 0.14)
+                local use_analytical = (not b.self_lit) and (vdp.fill_rect_dither != nil) and (ir >= 6) and (c_dist2 > b.rad * b.rad * 1.04) and (budget_frac > 0.14)
 
                 local needs_dark_z = (b.has_ring == true)
                 if not needs_dark_z and use_analytical then

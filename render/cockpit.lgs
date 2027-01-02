@@ -1,24 +1,24 @@
 -- =============================================================================
--- Astra 2.5D Per-Ship Cockpits, Parallax Sway & Sun-Reactive Canopy Struts
+-- Astra 2.5D Per-Ship Cockpits, Parallax Sway & Sun-Reactive Canopy Struts (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local ships    = load_mod("data/ships")
-local math3d   = load_mod("core/math3d")
-local gauges   = load_mod("render/cockpit_gauges")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
+const ships    = load_mod("data/ships")
+const math3d   = load_mod("core/math3d")
+const gauges   = load_mod("render/cockpit_gauges")
 
-local M = {}
+const M = {}
 
-local floor, min, max = math.floor, math.min, math.max
+const floor, min, max = math.floor, math.min, math.max
 
 function M.update_sway(state)
     local tgt_x = -((state.mouse_yaw or 0) + (state.k_yr > 0 and 0.6 or 0) - (state.k_yl > 0 and 0.6 or 0)) * 4.5
     local tgt_y = -((state.mouse_pitch or 0) + (state.k_pd > 0 and 0.5 or 0) - (state.k_pu > 0 and 0.5 or 0)) * 3.5
-    local accel = max(-30, min(30, state.accel_rate or 0))
-    tgt_y = tgt_y + accel * 0.08
+    const accel = max(-30, min(30, state.accel_rate or 0))
+    tgt_y += accel * 0.08
     if (state.hurt_flash or 0) > 0 then
-        tgt_x = tgt_x + (math.random() - 0.5) * 6.0
-        tgt_y = tgt_y + (math.random() - 0.5) * 6.0
+        tgt_x += (math.random() - 0.5) * 6.0
+        tgt_y += (math.random() - 0.5) * 6.0
     end
     tgt_x, tgt_y = max(-7.0, min(7.0, tgt_x)), max(-5.0, min(5.0, tgt_y))
     state.cockpit_sx = (state.cockpit_sx or 0) * 0.80 + tgt_x * 0.20
@@ -27,10 +27,10 @@ function M.update_sway(state)
 end
 
 local function draw_canopy_frame(state, cx, cy, cw, view_h, sx, sy, ship, col_l, col_r, col_top)
-    local vdp = _G.vdp
-    local fill = vdp.fill_rect
-    local arch = ship.cockpit or "talon"
-    local ox, oy = floor(sx), floor(sy)
+    const vdp = _G.vdp
+    const fill = vdp.fill_rect
+    const arch = ship.cockpit or "talon"
+    const ox, oy = floor(sx), floor(sy)
 
     fill(cx, cy, cw, 6, pal.COL_SLATE_1, 2)
     fill(cx, cy, 6, view_h, pal.COL_SLATE_1, 2)
@@ -39,8 +39,8 @@ local function draw_canopy_frame(state, cx, cy, cw, view_h, sx, sy, ship, col_l,
 
     if arch == "talon" then
         for s = 0, 32, 2 do
-            local lx, rx = cx + 6 + s + ox, cx + cw - 9 - s + ox
-            local ty, by = cy + 6 + floor(s * 0.72) + oy, cy + view_h - 6 - floor(s * 0.58) + oy
+            const lx, rx = cx + 6 + s + ox, cx + cw - 9 - s + ox
+            const ty, by = cy + 6 + floor(s * 0.72) + oy, cy + view_h - 6 - floor(s * 0.58) + oy
             fill(lx, ty, 3, 2, col_l, 2); fill(rx, ty, 3, 2, col_r, 2)
             fill(lx, by, 4, 2, col_l, 2); fill(rx - 1, by, 4, 2, col_r, 2)
         end
@@ -76,24 +76,24 @@ local function draw_canopy_frame(state, cx, cy, cw, view_h, sx, sy, ship, col_l,
 end
 
 function M.draw_cockpit(state, cx, cy, cw, ch, sx, sy)
-    local vdp = _G.vdp
-    local fill = vdp.fill_rect
-    local dash_h = max(64, min(84, floor(ch * 0.25)))
-    local view_h = ch - dash_h
-    local ship = ships.get_ship(state.ship_id)
-    local trim = ship.trim or pal.COL_CYAN
+    const vdp = _G.vdp
+    const fill = vdp.fill_rect
+    const dash_h = max(64, min(84, floor(ch * 0.25)))
+    const view_h = ch - dash_h
+    const ship = ships.get_ship(state.ship_id)
+    const trim = ship.trim or pal.COL_CYAN
 
-    local sdx, sdy, sdz = math3d.v_norm(-state.px, -state.py, -state.pz)
-    local dot_r = sdx * state.rx + sdy * state.ry + sdz * state.rz
-    local dot_u = sdx * state.ux + sdy * state.uy + sdz * state.uz
-    local col_l = (dot_r < -0.25) and pal.highlight_col(pal.COL_SLATE_2) or ((dot_r > 0.25) and pal.shadow_col(pal.COL_SLATE_2) or pal.COL_SLATE_2)
-    local col_r = (dot_r > 0.25)  and pal.highlight_col(pal.COL_SLATE_2) or ((dot_r < -0.25) and pal.shadow_col(pal.COL_SLATE_2) or pal.COL_SLATE_2)
-    local col_top = (dot_u > 0.25) and pal.highlight_col(pal.COL_SLATE_2) or pal.COL_SLATE_2
+    const sdx, sdy, sdz = math3d.v_norm(-state.px, -state.py, -state.pz)
+    const dot_r = sdx * state.rx + sdy * state.ry + sdz * state.rz
+    const dot_u = sdx * state.ux + sdy * state.uy + sdz * state.uz
+    const col_l = (dot_r < -0.25) and pal.highlight_col(pal.COL_SLATE_2) or ((dot_r > 0.25) and pal.shadow_col(pal.COL_SLATE_2) or pal.COL_SLATE_2)
+    const col_r = (dot_r > 0.25)  and pal.highlight_col(pal.COL_SLATE_2) or ((dot_r < -0.25) and pal.shadow_col(pal.COL_SLATE_2) or pal.COL_SLATE_2)
+    const col_top = (dot_u > 0.25) and pal.highlight_col(pal.COL_SLATE_2) or pal.COL_SLATE_2
 
     draw_canopy_frame(state, cx, cy, cw, view_h, sx, sy, ship, col_l, col_r, col_top)
 
-    local cx_off, cy_off = floor(sx * 0.5), floor(sy * 0.5)
-    local dy = cy + view_h
+    const cx_off, cy_off = floor(sx * 0.5), floor(sy * 0.5)
+    const dy = cy + view_h
     fill(cx, dy - 3, cw, 3, pal.shadow_col(trim), 2)
     fill(cx + 12 + cx_off, dy - 5 + cy_off, cw - 24, 3, col_top, 2)
     fill(cx, dy, cw, dash_h, pal.COL_SLATE_1, 2)

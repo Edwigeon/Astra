@@ -1,64 +1,64 @@
 -- =============================================================================
--- Astra Hybrid Plane 1 (240x144) & Plane 2 (720x432) Frame Orchestrator
+-- Astra Hybrid Plane 1 (240x144) & Plane 2 (720x432) Frame Orchestrator (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local math3d   = load_mod("core/math3d")
-local meshes   = load_mod("assets/meshes")
-local raster3d  = load_mod("render/raster3d")
-local planets3d = load_mod("render/planets3d")
-local draw2d    = load_mod("render/draw2d")
-local hud       = load_mod("render/hud")
-local cockpit  = load_mod("render/cockpit")
-local overlays = load_mod("ui/overlays")
+const load_mod  = _G._astra_load_mod or require
+const pal       = load_mod("data/palette")
+const math3d    = load_mod("core/math3d")
+const meshes    = load_mod("assets/meshes")
+const raster3d  = load_mod("render/raster3d")
+const planets3d = load_mod("render/planets3d")
+const draw2d    = load_mod("render/draw2d")
+const hud       = load_mod("render/hud")
+const cockpit   = load_mod("render/cockpit")
+const overlays  = load_mod("ui/overlays")
 
-local M = {}
+const M = {}
 
-local floor, min, max = math.floor, math.min, math.max
+const floor, min, max = math.floor, math.min, math.max
 
 local function sort_by_cz_desc(a, b) return a.cz > b.cz end
 
 function M.draw_frame(state, cx, cy, cw, ch)
     if cw < 32 or ch < 32 then return end
-    local sys, vdp = _G.sys, _G.vdp
-    local c_start = (sys and sys.cycles_remaining) and sys.cycles_remaining() or nil
-    local v_start = (sys and sys.vdp_cycles_remaining) and sys.vdp_cycles_remaining() or nil
+    const sys, vdp = _G.sys, _G.vdp
+    const c_start = (sys and sys.cycles_remaining) and sys.cycles_remaining() or nil
+    const v_start = (sys and sys.vdp_cycles_remaining) and sys.vdp_cycles_remaining() or nil
 
-    local dash_h = max(64, min(84, floor(ch * 0.25)))
-    local view_h = ch - dash_h
+    const dash_h = max(64, min(84, floor(ch * 0.25)))
+    const view_h = ch - dash_h
     vdp.clear_rect(cx, cy, cw, view_h, 2)
 
-    local p1_x0, p1_y0 = max(0, floor(cx / 3)), max(0, floor(cy / 3))
-    local p1_x1, p1_y1 = min(239, math.ceil((cx + cw) / 3) - 1), min(143, math.ceil((cy + view_h) / 3) - 1)
-    local p1_w, p1_h = max(1, p1_x1 - p1_x0 + 1), max(1, p1_y1 - p1_y0 + 1)
+    const p1_x0, p1_y0 = max(0, floor(cx / 3)), max(0, floor(cy / 3))
+    const p1_x1, p1_y1 = min(239, math.ceil((cx + cw) / 3) - 1), min(143, math.ceil((cy + view_h) / 3) - 1)
+    const p1_w, p1_h = max(1, p1_x1 - p1_x0 + 1), max(1, p1_y1 - p1_y0 + 1)
 
     vdp.fill_rect(p1_x0, p1_y0, p1_w, p1_h, pal.COL_VOID, 1)
 
-    local cx_p1, cy_p1 = p1_x0 + p1_w * 0.5, p1_y0 + p1_h * 0.5
-    local focal = p1_h * 1.15
-    local set_px = vdp.set_plane1_pixel
+    const cx_p1, cy_p1 = p1_x0 + p1_w * 0.5, p1_y0 + p1_h * 0.5
+    const focal = p1_h * 1.15
+    const set_px = vdp.set_plane1_pixel
 
     for _, st in ipairs(state.sky_stars or {}) do
-        local sx, sy, sz = math3d.dir_to_cam(state, st.dx, st.dy, st.dz)
+        const sx, sy, sz = math3d.dir_to_cam(state, st.dx, st.dy, st.dz)
         if sz > 0.25 then
-            local px, py = floor(cx_p1 + (sx / sz) * focal + 0.5), floor(cy_p1 + (sy / sz) * focal + 0.5)
+            const px, py = floor(cx_p1 + (sx / sz) * focal + 0.5), floor(cy_p1 + (sy / sz) * focal + 0.5)
             if px >= p1_x0 and px <= p1_x1 and py >= p1_y0 and py <= p1_y1 then
                 set_px(px, py, st.bright and st.col or pal.shadow_col(st.col))
             end
         end
     end
 
-    local warping = (state.warp_t and state.warp_t > 0) or state.supercruise
-    local streak_len = (state.warp_t and state.warp_t > 0) and 6.5 or (state.supercruise and 3.8 or ((state.cur_speed or 0) * 0.04))
+    const warping = (state.warp_t and state.warp_t > 0) or state.supercruise
+    const streak_len = (state.warp_t and state.warp_t > 0) and 6.5 or (state.supercruise and 3.8 or ((state.cur_speed or 0) * 0.04))
     for i = 1, #state.stars do
-        local st = state.stars[i]
-        local sx, sy, sz = math3d.world_to_cam(state, st.x, st.y, st.z)
+        const st = state.stars[i]
+        const sx, sy, sz = math3d.world_to_cam(state, st.x, st.y, st.z)
         if sz > 0.6 then
-            local px, py = floor(cx_p1 + (sx / sz) * focal + 0.5), floor(cy_p1 + (sy / sz) * focal + 0.5)
+            const px, py = floor(cx_p1 + (sx / sz) * focal + 0.5), floor(cy_p1 + (sy / sz) * focal + 0.5)
             if px >= p1_x0 and px <= p1_x1 and py >= p1_y0 and py <= p1_y1 then
                 if warping or streak_len > 0.5 then
-                    local sx2 = floor(cx_p1 + (sx / (sz + streak_len)) * focal + 0.5)
-                    local sy2 = floor(cy_p1 + (sy / (sz + streak_len)) * focal + 0.5)
+                    const sx2 = floor(cx_p1 + (sx / (sz + streak_len)) * focal + 0.5)
+                    const sy2 = floor(cy_p1 + (sy / (sz + streak_len)) * focal + 0.5)
                     raster3d.draw_line_p1(px, py, sx2, sy2, pal.COL_SILVER, p1_x0, p1_y0, p1_x1, p1_y1)
                 else
                     set_px(px, py, pal.COL_SLATE_3)
@@ -69,30 +69,30 @@ function M.draw_frame(state, cx, cy, cw, ch)
 
     hud.draw_orbital_lines_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
 
-    local objs = state.obj_sort or {}; state.obj_sort = objs
-    local beacons = state.far_beacons or {}; state.far_beacons = beacons
-    local circles = state.dist_circles or {}; state.dist_circles = circles
+    const objs = state.obj_sort or {}; state.obj_sort = objs
+    const beacons = state.far_beacons or {}; state.far_beacons = beacons
+    const circles = state.dist_circles or {}; state.dist_circles = circles
     local oc, bc, cc = 0, 0, 0
 
-    local tan_x = (p1_w * 0.5) / max(1.0, focal)
-    local tan_y = (p1_h * 0.5) / max(1.0, focal)
+    const tan_x = (p1_w * 0.5) / max(1.0, focal)
+    const tan_y = (p1_h * 0.5) / max(1.0, focal)
 
     local function push_obj(kind, m, x, y, z, rx, ry, rz, col, edge, sc, rad, self_lit, has_ring, max_dist)
-        local cx_o, cy_o, cz = math3d.world_to_cam(state, x, y, z)
+        const cx_o, cy_o, cz = math3d.world_to_cam(state, x, y, z)
         if max_dist and cz > max_dist then return end
-        local r_eff = rad or 10.0
-        local cull_r = (has_ring and (r_eff * 2.2) or r_eff) * 1.35
+        const r_eff = rad or 10.0
+        const cull_r = (has_ring and (r_eff * 2.2) or r_eff) * 1.35
         if cz > 0.0 and (math.abs(cx_o) - cull_r > cz * tan_x or math.abs(cy_o) - cull_r > cz * tan_y) then
             return
         end
-        local margin = (rad or 20.0) + 32.0
+        const margin = (rad or 20.0) + 32.0
         if kind == "planet" or kind == "star" then
             if cz > -(rad * 0.92) then
-                local dist_3d = math.sqrt(cx_o * cx_o + cy_o * cy_o + cz * cz)
-                local cz_eff = max(rad * 0.15, cz)
-                local r_p2 = (r_eff / max(1.0, cz_eff)) * focal * 3.0
+                const dist_3d = math.sqrt(cx_o * cx_o + cy_o * cy_o + cz * cz)
+                const cz_eff = max(rad * 0.15, cz)
+                const r_p2 = (r_eff / max(1.0, cz_eff)) * focal * 3.0
                 if r_p2 >= 0.45 then
-                    cc = cc + 1
+                    cc += 1
                     local c = circles[cc]; if not c then c = {}; circles[cc] = c end
                     c.kind, c.x, c.y, c.z = kind, x, y, z
                     c.cx_o, c.cy_o, c.cz, c.dist = cx_o, cy_o, cz, dist_3d
@@ -106,7 +106,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
                         c.ring_nx, c.ring_ny, c.ring_nz, c.ports, c.pal_idx = nil, nil, nil, nil, nil
                     end
                 else
-                    bc = bc + 1
+                    bc += 1
                     local b = beacons[bc]; if not b then b = {}; beacons[bc] = b end
                     b.kind, b.cx_o, b.cy_o, b.cz = kind, cx_o, cy_o, max(1.0, cz)
                     b.col = edge or col or pal.COL_WHITE
@@ -115,16 +115,16 @@ function M.draw_frame(state, cx, cy, cw, ch)
             return
         end
         if cz > -margin then
-            local cz_safe = max(1.0, cz)
-            local px_rad = (r_eff / cz_safe) * focal
+            const cz_safe = max(1.0, cz)
+            const px_rad = (r_eff / cz_safe) * focal
             if px_rad < 1.8 and cz > 40.0 then
-                bc = bc + 1
+                bc += 1
                 local b = beacons[bc]; if not b then b = {}; beacons[bc] = b end
                 b.kind, b.cx_o, b.cy_o, b.cz = kind, cx_o, cy_o, cz_safe
                 b.col = edge or col or pal.COL_WHITE
                 return
             end
-            oc = oc + 1
+            oc += 1
             local s = objs[oc]; if not s then s = {}; objs[oc] = s end
             s.kind, s.m, s.x, s.y, s.z = kind, m, x, y, z
             s.rx, s.ry, s.rz, s.col, s.edge, s.sc = rx, ry, rz, col, edge, sc or 1.0
@@ -139,13 +139,13 @@ function M.draw_frame(state, cx, cy, cw, ch)
     for _, pl in ipairs(state.planets or {}) do
         push_obj("planet", pl, pl.x, pl.y, pl.z, 0, 0, 0, pl.col, pl.edge, 1.0, pl.radius, false, pl.has_ring, nil)
         for _, pt in ipairs(pl.ports or {}) do
-            local p_yaw = math.atan2(pt.nx, pt.nz)
-            local p_pit = -math.asin(max(-1.0, min(1.0, pt.ny)))
+            const p_yaw = math.atan2(pt.nx, pt.nz)
+            const p_pit = -math.asin(max(-1.0, min(1.0, pt.ny)))
             push_obj("pad", meshes.OUTPOST, pt.x + pt.nx * 5.0, pt.y + pt.ny * 5.0, pt.z + pt.nz * 5.0, p_pit, p_yaw, 0, pal.COL_SLATE_3, pal.COL_GOLD, 0.85, 10.0, false, false, 4000.0)
         end
     end
     for _, st in ipairs(state.stations or {}) do
-        local st_mesh = (st.kind == "outpost") and meshes.OUTPOST or meshes.CORIOLIS
+        const st_mesh = (st.kind == "outpost") and meshes.OUTPOST or meshes.CORIOLIS
         push_obj("station", st_mesh, st.x, st.y, st.z, 0, 0, state.time * 0.22, nil, nil, 1.0, 12.0, false, false, 14000.0)
     end
     for _, a in ipairs(state.asteroids or {}) do
@@ -164,24 +164,24 @@ function M.draw_frame(state, cx, cy, cw, ch)
     table.sort(objs, sort_by_cz_desc)
     table.sort(circles, sort_by_cz_desc)
 
-    local hw_p2 = (vdp.clear_zbuffer and vdp.set_ztest and vdp.draw_tri) and true or false
+    const hw_p2 = (vdp.clear_zbuffer and vdp.set_ztest and vdp.draw_tri) and true or false
     if hw_p2 then
         vdp.clear_zbuffer(2)
         vdp.set_ztest(true, 2)
     end
 
-    local r_focal = hw_p2 and (focal * 3.0) or focal
-    local r_cx    = hw_p2 and (cx_p1 * 3.0) or cx_p1
-    local r_cy    = hw_p2 and (cy_p1 * 3.0) or cy_p1
-    local r_x0    = hw_p2 and cx or p1_x0
-    local r_y0    = hw_p2 and cy or p1_y0
-    local r_x1    = hw_p2 and (cx + cw - 1) or p1_x1
-    local r_y1    = hw_p2 and (cy + view_h - 1) or p1_y1
+    const r_focal = hw_p2 and (focal * 3.0) or focal
+    const r_cx    = hw_p2 and (cx_p1 * 3.0) or cx_p1
+    const r_cy    = hw_p2 and (cy_p1 * 3.0) or cy_p1
+    const r_x0    = hw_p2 and cx or p1_x0
+    const r_y0    = hw_p2 and cy or p1_y0
+    const r_x1    = hw_p2 and (cx + cw - 1) or p1_x1
+    const r_y1    = hw_p2 and (cy + view_h - 1) or p1_y1
 
     planets3d.render_bodies(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
 
     for i = 1, oc do
-        local o = objs[i]
+        const o = objs[i]
         if o.kind == "station" and o.cz > 350.0 then
             raster3d.render_mesh(state, meshes.STATION_LOW, o.x, o.y, o.z, o.rx, o.ry, o.rz, o.col, o.edge, o.sc, false, r_focal, r_cx, r_cy, r_x0, r_y0, r_x1, r_y1)
         else
@@ -198,37 +198,37 @@ function M.draw_frame(state, cx, cy, cw, ch)
 
     if hw_p2 then vdp.set_ztest(false, 2) end
     draw2d.draw_far_beacons_p2(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1)
-    local sway_x, sway_y = cockpit.update_sway(state)
+    const sway_x, sway_y = cockpit.update_sway(state)
     hud.draw_canopy_hud(state, cx, cy, cw, view_h, focal, cx_p1, cy_p1, sway_x, sway_y)
     cockpit.draw_cockpit(state, cx, cy, cw, ch, sway_x, sway_y)
     hud.draw_side_drawers(state, cx, cy, cw, view_h)
     overlays.draw_overlays(state, cx, cy, cw, ch)
 
-    local p = state.perf
+    const p = state.perf
     if c_start and sys and sys.cycles_remaining then
-        local used = c_start - sys.cycles_remaining()
+        const used = c_start - sys.cycles_remaining()
         if used >= 0 then
             p.cyc_last = used
             p.cyc_avg = (p.cyc_avg == 0) and used or floor(p.cyc_avg * 0.85 + used * 0.15)
             if used > p.cyc_peak then p.cyc_peak = used end
         end
     end
-    local ci = sys.cycle_info()
-    local cpu_cap = ci.cpu_cap
-    local vdp_cap = ci.vdp_cap
-    local scp_cap = ci.scp_cap
+    const ci = sys.cycle_info()
+    const cpu_cap = ci.cpu_cap
+    const vdp_cap = ci.vdp_cap
+    const scp_cap = ci.scp_cap
 
-    local vused = v_start - sys.vdp_cycles_remaining()
+    const vused = v_start - sys.vdp_cycles_remaining()
     if vused >= 0 then
         p.vdp_avg = (p.vdp_avg == 0) and vused or floor(p.vdp_avg * 0.85 + vused * 0.15)
     end
-    local sused = max(0, scp_cap - ci.scp_remaining)
+    const sused = max(0, scp_cap - ci.scp_remaining)
     p.scp_avg = (p.scp_avg == 0) and sused or floor(p.scp_avg * 0.85 + sused * 0.15)
     if sys.uptime then
-        local now_ms = sys.uptime()
+        const now_ms = sys.uptime()
         if p.last_ms == 0 then p.last_ms = now_ms end
-        p.frames = p.frames + 1
-        local el = now_ms - p.last_ms
+        p.frames += 1
+        const el = now_ms - p.last_ms
         if el >= 500 then
             p.fps = floor((p.frames * 1000) / el + 0.5)
             p.frames, p.last_ms, p.cyc_peak = 0, now_ms, p.cyc_last
@@ -238,7 +238,7 @@ function M.draw_frame(state, cx, cy, cw, ch)
         p._mem_tick = (p._mem_tick or 0) + 1
         if p._mem_tick >= 15 or (p.mem_kb or 0) == 0 then
             p._mem_tick = 0
-            local mi = sys.memory_info and sys.memory_info() or nil
+            const mi = sys.memory_info and sys.memory_info() or nil
             if mi then
                 p.mem_kb = floor((mi.heap_used or 0) / 1024)
                 p.mem_peak_kb = floor((mi.heap_peak or 0) / 1024)
@@ -247,11 +247,11 @@ function M.draw_frame(state, cx, cy, cw, ch)
                 p.mem_kb = floor(sys.memory_used() / 1024)
             end
         end
-        local pct = floor((p.cyc_avg * 100) / cpu_cap)
-        local v_pct = floor((p.vdp_avg * 100) / vdp_cap)
-        local v_lbl = string.format("%3dK/%dK (%2d%%)", floor(p.vdp_avg / 1000), floor(vdp_cap / 1000), v_pct)
-        local s_lbl = string.format("%dK/%dK", floor(p.scp_avg / 1000), floor(scp_cap / 1000))
-        local st_3d = tostring(planets3d.get_3d_status()):sub(1, 7)
+        const pct = floor((p.cyc_avg * 100) / cpu_cap)
+        const v_pct = floor((p.vdp_avg * 100) / vdp_cap)
+        const v_lbl = string.format("%3dK/%dK (%2d%%)", floor(p.vdp_avg / 1000), floor(vdp_cap / 1000), v_pct)
+        const s_lbl = string.format("%dK/%dK", floor(p.scp_avg / 1000), floor(scp_cap / 1000))
+        const st_3d = tostring(planets3d.get_3d_status()):sub(1, 7)
         vdp.fill_rect(cx + 8, cy + 8, 196, 50, pal.COL_BLACK, 2)
         vdp.draw_rect(cx + 8, cy + 8, 196, 50, pal.COL_SLATE_3, 2)
         vdp.draw_text(string.format("FPS:%2d MEM:%dK PK:%dK", p.fps, p.mem_kb, p.mem_peak_kb or p.mem_kb), cx + 13, cy + 12, 1, pal.COL_CYAN, 2)
