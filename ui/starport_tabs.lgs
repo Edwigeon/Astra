@@ -1,20 +1,20 @@
 -- =============================================================================
 -- Astra Starport Terminal Tab Renderers & Actions
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local ships    = load_mod("data/ships")
-local economy  = load_mod("core/economy")
-local save     = load_mod("core/save")
-local meshes   = load_mod("assets/meshes")
-local sfx      = load_mod("assets/audio")
-local draw2d   = load_mod("render/draw2d")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
+const ships    = load_mod("data/ships")
+const economy  = load_mod("core/economy")
+const save     = load_mod("core/save")
+const meshes   = load_mod("assets/meshes")
+const sfx      = load_mod("assets/audio")
+const draw2d   = load_mod("render/draw2d")
 local sim      = load_mod("sim/init")
 
-local M = {}
+const M = {}
 
-local floor, min, max = math.floor, math.min, math.max
-local cos, sin = math.cos, math.sin
+const floor, min, max = math.floor, math.min, math.max
+const cos, sin = math.cos, math.sin
 
 local function draw_ship_wireframe(state, ship_id, x0, y0, w, h, col)
     local vdp = _G.vdp
@@ -188,7 +188,7 @@ function M.draw_tab(state, tab, cur_row, ox, oy, bw, body_y, sys_info)
         draw_text(ship.role:upper(), px, body_y + 98, 1, pal.COL_CYAN, 2)
         draw_text(string.format("SPD:%d  CARGO:%dT", ship.max_speed * 10, ship.cargo_cap), px, body_y + 110, 1, pal.COL_SILVER, 2)
         draw_text(string.format("FUEL:%.0fLY SHD:%d", ship.max_fuel, ship.shield_max), px, body_y + 122, 1, pal.COL_SILVER, 2)
-        if state.ship_id ~= sid then draw_text(string.format("[ENTER] BUY %dCR", net), px, body_y + 138, 1, pal.COL_GOLD, 2) end
+        if state.ship_id != sid then draw_text(string.format("[ENTER] BUY %dCR", net), px, body_y + 138, 1, pal.COL_GOLD, 2) end
     end
 end
 

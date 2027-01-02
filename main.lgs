@@ -18,7 +18,7 @@ end
 _G._astra_base_dir = BASE_DIR or "user://astra/"
 
 local function load_mod(name)
-    if MOD_CACHE[name] ~= nil then return MOD_CACHE[name] end
+    if MOD_CACHE[name] != nil then return MOD_CACHE[name] end
     local rel = name:match("%.[^/]+$") and name or (name .. ".lua")
     local fs = _G.fs
     local p = _G._astra_base_dir .. rel
@@ -59,9 +59,9 @@ local function load_mod(name)
 end
 _G._astra_load_mod = load_mod
 
-local pal     = load_mod("data/palette")
-local state_m = load_mod("core/state")
-local menu_m  = load_mod("ui/menu")
+const pal     = load_mod("data/palette")
+const state_m = load_mod("core/state")
+const menu_m  = load_mod("ui/menu")
 
 local sim, renderer, input_m, dev_tools = nil, nil, nil, nil
 
@@ -132,7 +132,7 @@ local function poll_title_gamepad(st)
     if not input or not input.button_pressed then return end
     local cfg = st.settings or {}
     local mode = cfg.control_mode or (cfg.gamepad and "GAMEPAD" or "MOUSE")
-    if mode ~= "GAMEPAD" then return end
+    if mode != "GAMEPAD" then return end
     if input.button_pressed("UP") then
         menu_m.handle_key(st, "up", true, nil)
     elseif input.button_pressed("DOWN") then
@@ -180,7 +180,7 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
 
     local f60, fbg = 0, 0
     win.on_background_tick = function(w)
-        w.on_draw = (f60 ~= fbg) and nil or on_draw
+        w.on_draw = (f60 != fbg) and nil or on_draw
         fbg = f60
     end
 
@@ -236,10 +236,10 @@ if _G.desktop and _G.desktop.running and ui and ui.create_window then
     end
 
     win.on_scroll = function(_w, _wx, wy)
-        if wy and wy ~= 0 then
+        if wy and wy != 0 then
             if state.phase == "DEV_TOOLS" and dev_tools then
                 dev_tools.handle_scroll(state, wy)
-            elseif not menu_m.handle_scroll(state, wy) and sim and state.phase ~= "TITLE" then
+            elseif not menu_m.handle_scroll(state, wy) and sim and state.phase != "TITLE" then
                 sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07)
             end
         end
@@ -306,7 +306,7 @@ local function run_standalone()
     local running = true
     _G.sc32_render = function()
         if not running then return end
-        if input and input.button_pressed and input.button_pressed("B") and state.phase ~= "PLAY" and not state.menu_sub then
+        if input and input.button_pressed and input.button_pressed("B") and state.phase != "PLAY" and not state.menu_sub then
             running = false; return
         end
         if state.phase == "DEV_TOOLS" and dev_tools then
@@ -320,7 +320,7 @@ local function run_standalone()
             input_m.poll_gamepad(state)
             if input and input.pointer_wheel then
                 local _, wy = input.pointer_wheel()
-                if wy and wy ~= 0 then sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07) end
+                if wy and wy != 0 then sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07) end
             end
             input_m.update_mouse_flight(state, 0, 0, 720, 432)
             sim.step_sim(state, 1.0 / 60.0)
@@ -353,7 +353,7 @@ local function step_and_draw_frame()
         input_m.poll_gamepad(state)
         if input and input.pointer_wheel then
             local _, wy = input.pointer_wheel()
-            if wy and wy ~= 0 then sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07) end
+            if wy and wy != 0 then sim.adjust_throttle(state, (wy > 0 and 1 or -1) * 0.07) end
         end
         input_m.update_mouse_flight(state, 0, 0, 720, 432)
         sim.step_sim(state, 1.0 / 60.0)
@@ -369,6 +369,6 @@ _G.at32_render = function()
     step_and_draw_frame()
 end
 
-if _G.task and _G.task.spawn and _G.sc32_render ~= nil then
+if _G.task and _G.task.spawn and _G.sc32_render != nil then
     task.spawn(run_standalone, "elite32_standalone")
 end

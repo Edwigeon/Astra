@@ -1,18 +1,18 @@
 -- =============================================================================
 -- Astra 5-Tab Plane 2 Starport Terminal Shell & Input Router
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local ships    = load_mod("data/ships")
-local economy  = load_mod("core/economy")
-local save     = load_mod("core/save")
-local sfx      = load_mod("assets/audio")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
+const ships    = load_mod("data/ships")
+const economy  = load_mod("core/economy")
+const save     = load_mod("core/save")
+const sfx      = load_mod("assets/audio")
 local sim      = load_mod("sim/init")
 local tabs_ui  = load_mod("ui/starport_tabs")
 
-local M = {}
+const M = {}
 
-local floor, min, max = math.floor, math.min, math.max
+const floor, min, max = math.floor, math.min, math.max
 local TABS = { "SERVICES", "MARKET", "MISSIONS", "OUTFIT", "SHIPYARD" }
 
 local function get_layout(cx, cy, cw, ch)

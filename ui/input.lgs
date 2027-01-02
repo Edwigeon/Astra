@@ -1,15 +1,15 @@
 -- =============================================================================
 -- Astra Input Handler (Addressable Keybinds, Mouse Flight, Clicks & Gamepad)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local ctrl     = load_mod("data/controls")
-local save     = load_mod("core/save")
-local sfx      = load_mod("assets/audio")
+const load_mod = _G._astra_load_mod or require
+const ctrl     = load_mod("data/controls")
+const save     = load_mod("core/save")
+const sfx      = load_mod("assets/audio")
 local sim      = load_mod("sim/init")
 local starport = load_mod("ui/starport")
 local menu     = load_mod("ui/menu")
 
-local M = {}
+const M = {}
 
 function M.start_or_continue(state, force_new)
     if not force_new and state.has_save then
@@ -75,7 +75,7 @@ function M.handle_key(state, win, key, is_special, on_quit)
         end
     end
 
-    if state.phase ~= "PLAY" and state.phase ~= "DOCKED" then
+    if state.phase != "PLAY" and state.phase != "DOCKED" then
         if nk == "space" or nk == "enter" then M.start_or_continue(state, false) end
         return
     end
@@ -191,7 +191,7 @@ function M.handle_key(state, win, key, is_special, on_quit)
         elseif state.phase == "PLAY" then sim.try_dock(state) end
     elseif not is_special and nk == "m" and state.map_open then
         state.map_tab = (state.map_tab == "GALAXY") and "SYSTEM" or "GALAXY"
-    elseif not is_special and nk == "r" and state.map_open and state.map_tab ~= "SYSTEM" then
+    elseif not is_special and nk == "r" and state.map_open and state.map_tab != "SYSTEM" then
         local flts = { "ALL", "Agricultural", "Industrial", "Mining", "High-Tech", "Anarchy" }
         local cur, nxt = state.map_filter or "ALL", flts[1]
         for i = 1, #flts do if flts[i] == cur then nxt = flts[(i % #flts) + 1]; break end end
@@ -240,7 +240,7 @@ function M.handle_click(state, cw, ch, lx, ly, on_quit)
 
     if state.phase == "DOCKED" then
         starport.handle_click(state, cw, ch, lx, ly)
-    elseif state.phase ~= "PLAY" then
+    elseif state.phase != "PLAY" then
         M.start_or_continue(state, false)
     elseif state.map_open and state.galaxy then
         local dash_h = math.max(54, math.min(76, math.floor(ch * 0.23)))
@@ -270,7 +270,7 @@ end
 function M.update_mouse_flight(state, cx, cy, cw, ch)
     local input = _G.input
     local mode = (state.settings and state.settings.control_mode) or ((state.settings and state.settings.gamepad) and "GAMEPAD" or "MOUSE")
-    if mode ~= "MOUSE" or not state.mouse_flight or state.phase ~= "PLAY" or state.map_open or state.help_open or not (input and input.pointer_pos) then
+    if mode != "MOUSE" or not state.mouse_flight or state.phase != "PLAY" or state.map_open or state.help_open or not (input and input.pointer_pos) then
         state.mouse_yaw, state.mouse_pitch, state.mouse_nx, state.mouse_ny = 0, 0, 0, 0; return
     end
     local dash_h = math.max(54, math.min(76, math.floor(ch * 0.23)))
@@ -304,7 +304,7 @@ function M.poll_gamepad(state)
     local st = state.settings or {}
     local mode = st.control_mode or (st.gamepad and "GAMEPAD" or "MOUSE")
 
-    if mode ~= "GAMEPAD" then
+    if mode != "GAMEPAD" then
         return
     end
 
@@ -314,7 +314,7 @@ function M.poll_gamepad(state)
         if state.help_open then state.menu_sub, state.menu_cursor = nil, 1 end
         sfx.play_sfx(state, "ui_click")
     end
-    if state.phase ~= "PLAY" then
+    if state.phase != "PLAY" then
         if input.button_pressed and input.button_pressed("A") then
             if state.phase == "DOCKED" then sim.undock(state) else M.start_or_continue(state, false) end
         end

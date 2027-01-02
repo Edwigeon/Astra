@@ -1,9 +1,9 @@
 -- =============================================================================
--- Astra 3D Meshes Asset Index
+-- Astra 3D Meshes Asset Index (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
+const load_mod = _G._astra_load_mod or require
 
-local M = {}
+const M = {}
 
 M.TALON       = load_mod("assets/meshes/ships/talon.mesh")
 M.AEGIS       = load_mod("assets/meshes/ships/aegis.mesh")

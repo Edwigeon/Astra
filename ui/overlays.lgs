@@ -1,15 +1,15 @@
 -- =============================================================================
 -- Astra Plane 2 Modal Overlay Router (Menu, Map, Starport, Ship Destroyed)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
 local starport = load_mod("ui/starport")
 local menu     = load_mod("ui/menu")
 local map_ui   = load_mod("ui/map")
 
-local M = {}
+const M = {}
 
-local floor, min, max = math.floor, math.min, math.max
+const floor, min, max = math.floor, math.min, math.max
 
 function M.draw_overlays(state, cx, cy, cw, ch)
     local vdp = _G.vdp
@@ -31,7 +31,7 @@ function M.draw_overlays(state, cx, cy, cw, ch)
         starport.draw(state, cx, cy, cw, ch)
     elseif state.phase == "TITLE" then
         menu.draw(state, cx, cy, cw, ch)
-    elseif state.phase ~= "PLAY" then
+    elseif state.phase != "PLAY" then
         local bw, bh = min(cw - 24, 332), 166
         local ox, oy = cx + floor((cw - bw) * 0.5), cy + floor((view_h - bh) * 0.5)
         fill(ox, oy, bw, bh, pal.COL_BLACK, 2)

@@ -1,15 +1,15 @@
 -- =============================================================================
 -- Astra Main Menu, Pause Menu, Settings & Controls UI (Mouse + Gamepad Modes)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local ctrl     = load_mod("data/controls")
-local save     = load_mod("core/save")
-local sfx      = load_mod("assets/audio")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
+const ctrl     = load_mod("data/controls")
+const save     = load_mod("core/save")
+const sfx      = load_mod("assets/audio")
 
-local M = {}
+const M = {}
 
-local floor, min, max = math.floor, math.min, math.max
+const floor, min, max = math.floor, math.min, math.max
 local CTRL_VIS = 7
 
 local function get_control_mode(state)
@@ -313,7 +313,7 @@ local function activate_item(state, id, on_quit)
 end
 
 function M.handle_scroll(state, wy)
-    if state.menu_sub ~= "CONTROLS" or get_control_mode(state) == "GAMEPAD" or not wy or wy == 0 then return false end
+    if state.menu_sub != "CONTROLS" or get_control_mode(state) == "GAMEPAD" or not wy or wy == 0 then return false end
     state.ctrl_scroll = max(0, min(#ctrl.BIND_ACTIONS - CTRL_VIS, (state.ctrl_scroll or 0) + ((wy > 0) and -1 or 1)))
     return true
 end

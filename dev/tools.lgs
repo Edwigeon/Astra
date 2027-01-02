@@ -1,18 +1,18 @@
 -- =============================================================================
 -- Astra Dev Tools: Visual Testing Grounds (Uses Live In-Game Renderers)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local math3d   = load_mod("core/math3d")
-local meshes   = load_mod("assets/meshes")
-local raster3d = load_mod("render/raster3d")
-local planets3d= load_mod("render/planets3d")
-local draw2d   = load_mod("render/draw2d")
-local sfx      = load_mod("assets/audio")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
+const math3d   = load_mod("core/math3d")
+const meshes   = load_mod("assets/meshes")
+const raster3d = load_mod("render/raster3d")
+const planets3d= load_mod("render/planets3d")
+const draw2d   = load_mod("render/draw2d")
+const sfx      = load_mod("assets/audio")
 
-local M = {}
+const M = {}
 
-local floor, min, max, sin, cos, pi = math.floor, math.min, math.max, math.sin, math.cos, math.pi
+const floor, min, max, sin, cos, pi = math.floor, math.min, math.max, math.sin, math.cos, math.pi
 
 local SUBJECTS = {
     { kind = "planet", name = "PLANET 1 (ROCKY)",   pal_idx = 1, col = pal.COL_AMBER_2,   edge = pal.COL_GOLD },
@@ -150,13 +150,13 @@ function M.draw(state, cx, cy, cw, ch)
             col = sub.col, edge = sub.edge,
             pal_idx = pal_idx,
             self_lit = (sub.kind == "star"),
-            has_ring = (d.rings and sub.kind ~= "star"),
+            has_ring = (d.rings and sub.kind != "star"),
             ring_nx = 0.14, ring_ny = 0.94, ring_nz = 0.30,
         }
         DEV_CAM.dist_circles[1] = body
         DEV_CAM.dist_circles[2] = nil
 
-        if d.moon_eclipse and sub.kind ~= "star" then
+        if d.moon_eclipse and sub.kind != "star" then
             local ma = d.time * 0.85
             local mr = rad * 2.15
             local mx, my, mz = cos(ma) * mr, sin(ma * 0.7) * 2800.0, z_dist + sin(ma) * mr

@@ -1,17 +1,17 @@
 -- =============================================================================
 -- Astra Dual-Tab [G] Galaxy Sector Map (Route Planner) & Local System Orrery
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local galaxy   = load_mod("core/galaxy")
-local draw2d   = load_mod("render/draw2d")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
+const galaxy   = load_mod("core/galaxy")
+const draw2d   = load_mod("render/draw2d")
 
-local M = {}
+const M = {}
 
-local floor, min, max, cos, sin = math.floor, math.min, math.max, math.cos, math.sin
+const floor, min, max, cos, sin = math.floor, math.min, math.max, math.cos, math.sin
 
 function M.draw(state, cx, cy, cw, view_h)
-    if not state.map_open or state.phase ~= "PLAY" or not state.galaxy then return end
+    if not state.map_open or state.phase != "PLAY" or not state.galaxy then return end
     local vdp = _G.vdp
     local fill, draw_rect, draw_text = vdp.fill_rect, vdp.draw_rect, vdp.draw_text
     local nav_tgt = state.nav_list and state.nav_list[state.nav_idx]
@@ -22,7 +22,7 @@ function M.draw(state, cx, cy, cw, view_h)
     else fill(ox, oy, mw, mh, pal.COL_BLACK, 2) end
     draw_rect(ox, oy, mw, mh, pal.COL_CYAN, 2)
 
-    local is_gal = (state.map_tab ~= "SYSTEM")
+    local is_gal = (state.map_tab != "SYSTEM")
     draw_text(is_gal and "[GALAXY]" or " GALAXY ", ox + 10, oy + 6, 1, is_gal and pal.COL_GOLD or pal.COL_SLATE_3, 2)
     draw_text(is_gal and " ORRERY " or "[ORRERY]", ox + 86, oy + 6, 1, is_gal and pal.COL_SLATE_3 or pal.COL_GOLD, 2)
     draw_text("[M]TAB [G]CLOSE", ox + mw - 126, oy + 6, 1, pal.COL_CYAN, 2)
@@ -53,7 +53,7 @@ function M.draw(state, cx, cy, cw, view_h)
             local sx, sy = map_x0 + floor((s.gx / 100) * map_w), map_y0 + floor((s.gy / 100) * map_h)
             if s.id == state.sys_id then draw_rect(sx - 4, sy - 4, 8, 8, pal.COL_WHITE, 2)
             elseif s.id == state.target_sys_id then draw_rect(sx - 4, sy - 4, 8, 8, pal.COL_GOLD, 2) end
-            if flt ~= "ALL" and (s.economy == flt or s.gov == flt) then
+            if flt != "ALL" and (s.economy == flt or s.gov == flt) then
                 draw_rect(sx - 3, sy - 3, 6, 6, pal.COL_VERDANT_3, 2)
             end
             if galaxy.dist_ly(cur, s) <= (state.fuel or 0) then

@@ -1,10 +1,10 @@
 -- =============================================================================
--- Astra Audio Assets (Lanthorn PSG SFX)
+-- Astra Audio Assets (Lanthorn PSG SFX) (Logos)
 -- =============================================================================
-local M = {}
+const M = {}
 
 function M.play_sfx(state, kind)
-    local audio = _G.audio
+    const audio = _G.audio
     if (state and state.muted) or not audio or not audio.play_sfx then return end
 
     if kind == "laser" then
