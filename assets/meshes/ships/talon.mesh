@@ -1,17 +1,17 @@
 -- =============================================================================
 -- Astra 3D Mesh Asset: Talon Mk I (Local space: +Z = forward, +Y = up, +X = right)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
 
-local v = {
+const v = {
     { 0.0,  0.0,  2.2},
     { 0.0,  0.48,-1.1},
     {-2.1, -0.18,-1.3},
     { 2.1, -0.18,-1.3},
     { 0.0, -0.25,-1.4},
 }
-local f = {
+const f = {
     {1, 3, 2}, {1, 2, 4},
     {1, 5, 3}, {1, 4, 5},
     {2, 3, 5}, {2, 5, 4},

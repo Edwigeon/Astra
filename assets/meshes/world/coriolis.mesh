@@ -1,12 +1,12 @@
 -- =============================================================================
 -- Astra 3D Mesh Asset: Coriolis Starport
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
 
 local r = 9.0
 local d = r * 0.92
-local v, f = {}, {}
+const v, f = {}, {}
 local segs = 8
 
 for i = 0, segs - 1 do
