@@ -1,32 +1,32 @@
 -- =============================================================================
--- Astra World Simulation: Orbits, Belts, System Entry, Hyperspace & Save/Load
+-- Astra World Simulation: Orbits, Belts, System Entry, Hyperspace & Save/Load (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette")
-local ctrl     = load_mod("data/controls")
-local gdefs    = load_mod("data/galaxy_defs")
-local galaxy   = load_mod("core/galaxy")
-local save     = load_mod("core/save")
-local economy  = load_mod("core/economy")
-local sfx      = load_mod("assets/audio")
-local combat   = load_mod("sim/combat")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
+const ctrl     = load_mod("data/controls")
+const gdefs    = load_mod("data/galaxy_defs")
+const galaxy   = load_mod("core/galaxy")
+const save     = load_mod("core/save")
+const economy  = load_mod("core/economy")
+const sfx      = load_mod("assets/audio")
+const combat   = load_mod("sim/combat")
 
-local M = {}
+const M = {}
 
-local MAX_SUB_SPEED = 60.0
+const MAX_SUB_SPEED = 60.0
 
 function M.update_belt_stream(state)
     if state.supercruise then return end
-    local r_sys = math.sqrt(state.px * state.px + state.pz * state.pz)
+    const r_sys = math.sqrt(state.px * state.px + state.pz * state.pz)
     local in_belt = (r_sys >= 8300 and r_sys <= 19800 and math.abs(state.py) < 280)
     if not in_belt then
         for _, pl in ipairs(state.planets or {}) do
             if pl.has_ring then
-                local dx, dy, dz = state.px - pl.x, state.py - pl.y, state.pz - pl.z
-                local d2 = dx * dx + dy * dy + dz * dz
-                local r_in, r_out = pl.radius * 1.28, pl.radius * 2.12
+                const dx, dy, dz = state.px - pl.x, state.py - pl.y, state.pz - pl.z
+                const d2 = dx * dx + dy * dy + dz * dz
+                const r_in, r_out = pl.radius * 1.28, pl.radius * 2.12
                 if d2 >= (r_in * r_in) and d2 <= (r_out * r_out) then
-                    local plane_d = math.abs(dx * (pl.ring_nx or 0.15) + dy * (pl.ring_ny or 0.96) + dz * (pl.ring_nz or 0.22))
+                    const plane_d = math.abs(dx * (pl.ring_nx or 0.15) + dy * (pl.ring_ny or 0.96) + dz * (pl.ring_nz or 0.22))
                     if plane_d < 48.0 then in_belt = true; break end
                 end
             end
@@ -35,7 +35,7 @@ function M.update_belt_stream(state)
     if not in_belt then
         for _, nb in ipairs(state.nav_list or {}) do
             if nb.kind == "belt" or nb.kind == "ring" then
-                local dx, dy, dz = nb.x - state.px, nb.y - state.py, nb.z - state.pz
+                const dx, dy, dz = nb.x - state.px, nb.y - state.py, nb.z - state.pz
                 if (dx * dx + dy * dy + dz * dz) < (650 * 650) then in_belt = true; break end
             end
         end
@@ -43,20 +43,20 @@ function M.update_belt_stream(state)
     if not in_belt then return end
 
     state.belt_rocks = state.belt_rocks or {}
-    local rocks = state.belt_rocks
-    local seed_base = (state.sys_id or 1) * 9973
+    const rocks = state.belt_rocks
+    const seed_base = (state.sys_id or 1) * 9973
     for i = 1, 18 do
-        local a = rocks[i]
+        const a = rocks[i]
         local need_spawn = (a == nil)
         if a then
-            local dx, dy, dz = a.x - state.px, a.y - state.py, a.z - state.pz
+            const dx, dy, dz = a.x - state.px, a.y - state.py, a.z - state.pz
             if (dx * dx + dy * dy + dz * dz) > (240 * 240) then need_spawn = true end
         end
         if need_spawn then
-            local h1 = ((seed_base + i * 7919) % 1000) / 1000.0
-            local h2 = ((seed_base + i * 4871) % 1000) / 1000.0
-            local ang = (h1 * 6.283185) + (state.time or 0) * 0.1
-            local rad = 55.0 + h2 * 135.0
+            const h1 = ((seed_base + i * 7919) % 1000) / 1000.0
+            const h2 = ((seed_base + i * 4871) % 1000) / 1000.0
+            const ang = (h1 * 6.283185) + (state.time or 0) * 0.1
+            const rad = 55.0 + h2 * 135.0
             rocks[i] = {
                 x = state.px + math.cos(ang) * rad,
                 y = state.py + (h1 - 0.5) * 70.0,
@@ -102,7 +102,7 @@ function M.update_orbits(state, dt)
     end
 
     for _, st in ipairs(state.stations or {}) do
-        local pl = st.pl_idx and state.planets and state.planets[st.pl_idx]
+        const pl = st.pl_idx and state.planets and state.planets[st.pl_idx]
         if pl and st.local_r and st.local_omega then
             st.local_ang = (st.local_ang + st.local_omega * dt) % 6.2831853
             st.x = pl.x + math.cos(st.local_ang) * st.local_r
@@ -117,8 +117,8 @@ function M.update_orbits(state, dt)
             a.x = math.cos(a.ang) * a.orbit_r
             a.z = math.sin(a.ang) * a.orbit_r
         end
-        a.rx = a.rx + a.vrx * dt
-        a.ry = a.ry + a.vry * dt
+        a.rx += a.vrx * dt
+        a.ry += a.vry * dt
     end
 
     for _, nb in ipairs(state.nav_list or {}) do
@@ -127,7 +127,7 @@ function M.update_orbits(state, dt)
             nb.x = math.cos(nb.ang) * nb.orbit_r
             nb.z = math.sin(nb.ang) * nb.orbit_r
         elseif nb.kind == "ring" and nb.pl_idx and state.planets and state.planets[nb.pl_idx] then
-            local pl = state.planets[nb.pl_idx]
+            const pl = state.planets[nb.pl_idx]
             nb.x = pl.x + math.cos(pl.ang + (nb.ang_off or 0.5)) * (nb.r_dist or pl.radius * 1.68)
             nb.y = pl.y
             nb.z = pl.z + math.sin(pl.ang + (nb.ang_off or 0.5)) * (nb.r_dist or pl.radius * 1.68)
@@ -135,22 +135,22 @@ function M.update_orbits(state, dt)
     end
 
     if soi_body then
-        state.px = state.px + (soi_body.x - old_sx)
-        state.py = state.py + (soi_body.y - old_sy)
-        state.pz = state.pz + (soi_body.z - old_sz)
+        state.px += (soi_body.x - old_sx)
+        state.py += (soi_body.y - old_sy)
+        state.pz += (soi_body.z - old_sz)
     end
 end
 
 function M.cycle_nav(state, dir)
     if not state.nav_list or #state.nav_list == 0 then return end
-    local n = #state.nav_list
-    local cur = state.nav_idx or 0
+    const n = #state.nav_list
+    const cur = state.nav_idx or 0
     if cur <= 0 then
         state.nav_idx = ((dir or 1) >= 0) and 1 or n
     else
         state.nav_idx = ((cur - 1 + (dir or 1)) % n) + 1
     end
-    local tgt = state.nav_list[state.nav_idx]
+    const tgt = state.nav_list[state.nav_idx]
     if tgt then
         state.msg = "NAV LOCK: " .. tgt.name:upper()
         state.msg_t = 1.6
@@ -159,14 +159,14 @@ function M.cycle_nav(state, dir)
 end
 
 function M.lock_reticle_target(state)
-    local list = state.nav_list
+    const list = state.nav_list
     if not list or #list == 0 then return end
     local best_idx, best_dot = nil, -2.0
     for i, b in ipairs(list) do
-        local dx, dy, dz = b.x - state.px, b.y - state.py, b.z - state.pz
-        local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+        const dx, dy, dz = b.x - state.px, b.y - state.py, b.z - state.pz
+        const d = math.sqrt(dx * dx + dy * dy + dz * dz)
         if d > 1.0 then
-            local dot = (dx * state.fx + dy * state.fy + dz * state.fz) / d
+            const dot = (dx * state.fx + dy * state.fy + dz * state.fz) / d
             if dot > best_dot then
                 best_dot = dot
                 best_idx = i
@@ -209,11 +209,11 @@ function M.enter_system(state, sys_id)
     end
     if not state.sky_stars or #state.sky_stars == 0 then
         state.sky_stars = {}
-        local cols = gdefs.STAR_COLORS
+        const cols = gdefs.STAR_COLORS
         for i = 1, 76 do
-            local th = math.random() * 6.283185
-            local ph = math.acos(2.0 * math.random() - 1.0)
-            local sp = math.sin(ph)
+            const th = math.random() * 6.283185
+            const ph = math.acos(2.0 * math.random() - 1.0)
+            const sp = math.sin(ph)
             state.sky_stars[i] = {
                 dx = sp * math.cos(th),
                 dy = math.cos(ph),
@@ -224,8 +224,8 @@ function M.enter_system(state, sys_id)
         end
     end
     state.sys_id = sys_id
-    local sys_info = state.galaxy[sys_id]
-    local layout = galaxy.generate_system_layout(sys_info)
+    const sys_info = state.galaxy[sys_id]
+    const layout = galaxy.generate_system_layout(sys_info)
 
     state.star = layout.star
     state.planets = layout.planets
@@ -242,28 +242,28 @@ function M.enter_system(state, sys_id)
     state.near_planet, state.planet_alt = nil, 0
     state.near_station, state.station_dist = nil, 99999
     state.heat, state.supercruise = 0, false
-    state.flight_assist = (state.flight_assist ~= false)
+    state.flight_assist = (state.flight_assist != false)
     state.cur_speed = 8.0
     state.throttle = 8.0 / MAX_SUB_SPEED
     state.sc_throttle = 0.85
     state.sc_overshoot, state.stop_dist, state.accel_rate = false, 0, 0
     state.soi_name = nil
 
-    local st1 = state.stations[1]
+    const st1 = state.stations[1]
     if st1 then
-        local pl = st1.pl_idx and state.planets and state.planets[st1.pl_idx]
+        const pl = st1.pl_idx and state.planets and state.planets[st1.pl_idx]
         local nx, nz = 0, 1
         if pl then
-            local dx, dz = st1.x - pl.x, st1.z - pl.z
-            local dl = math.sqrt(dx * dx + dz * dz)
+            const dx, dz = st1.x - pl.x, st1.z - pl.z
+            const dl = math.sqrt(dx * dx + dz * dz)
             if dl > 1.0 then nx, nz = dx / dl, dz / dl end
         end
-        local spawn_d = 85.0
+        const spawn_d = 85.0
         state.px = st1.x + nx * spawn_d
         state.py = st1.y
         state.pz = st1.z + nz * spawn_d
-        local fdx, fdy, fdz = st1.x - state.px, st1.y - state.py, st1.z - state.pz
-        local fl = math.sqrt(fdx * fdx + fdy * fdy + fdz * fdz)
+        const fdx, fdy, fdz = st1.x - state.px, st1.y - state.py, st1.z - state.pz
+        const fl = math.sqrt(fdx * fdx + fdy * fdy + fdz * fdz)
         if fl > 1e-4 then
             state.fx, state.fy, state.fz = fdx / fl, fdy / fl, fdz / fl
         else
@@ -273,7 +273,7 @@ function M.enter_system(state, sys_id)
         state.rx = state.uy * state.fz - state.uz * state.fy
         state.ry = state.uz * state.fx - state.ux * state.fz
         state.rz = state.ux * state.fy - state.uy * state.fx
-        local rl = math.sqrt(state.rx * state.rx + state.ry * state.ry + state.rz * state.rz)
+        const rl = math.sqrt(state.rx * state.rx + state.ry * state.ry + state.rz * state.rz)
         if rl > 1e-4 then state.rx, state.ry, state.rz = state.rx / rl, state.ry / rl, state.rz / rl end
         state.near_station, state.station_dist = st1, spawn_d
     else
@@ -315,7 +315,7 @@ function M.reset_game(state)
 end
 
 function M.continue_game(state)
-    local snap = save.load_snapshot()
+    const snap = save.load_snapshot()
     if not snap then M.reset_game(state); return end
     state.phase = "PLAY"
     state.galaxy_seed = snap.galaxy_seed or galaxy.DEFAULT_SEED
@@ -343,7 +343,7 @@ function M.continue_game(state)
     if snap.settings then
         state.settings = state.settings or {}
         local mode = snap.settings.control_mode
-        if mode ~= "MOUSE" and mode ~= "GAMEPAD" then
+        if mode != "MOUSE" and mode != "GAMEPAD" then
             mode = (snap.settings.gamepad == true) and "GAMEPAD" or "MOUSE"
         end
         state.settings.control_mode = mode
@@ -352,9 +352,9 @@ function M.continue_game(state)
         state.settings.deadzone = snap.settings.deadzone or 0.08
         state.settings.gamepad = (mode == "GAMEPAD")
         state.muted = snap.settings.muted == true
-        state.show_perf = snap.settings.show_perf ~= false
-        state.mouse_flight = (mode == "MOUSE") and (snap.settings.mouse_flight ~= false)
-        state.orbital_lines = snap.settings.orbital_lines ~= false
+        state.show_perf = snap.settings.show_perf != false
+        state.mouse_flight = (mode == "MOUSE") and (snap.settings.mouse_flight != false)
+        state.orbital_lines = snap.settings.orbital_lines != false
         state.settings.binds = ctrl.clone_binds(snap.settings.binds)
     end
 
@@ -378,22 +378,22 @@ function M.continue_game(state)
 end
 
 function M.try_warp_jump(state)
-    if state.phase ~= "PLAY" then return end
+    if state.phase != "PLAY" then return end
     if not state.target_sys_id or state.target_sys_id == state.sys_id then
         state.msg = "SELECT TARGET ON MAP [G]"
         state.msg_t = 1.5
         return
     end
-    local cur = state.galaxy[state.sys_id]
+    const cur = state.galaxy[state.sys_id]
     local dst = state.galaxy[state.target_sys_id]
     if not cur or not dst then return end
     local jump_id = state.target_sys_id
     local d_ly = galaxy.dist_ly(cur, dst)
     if d_ly > state.fuel then
-        local route, _, reachable = galaxy.find_route(state.galaxy, state.sys_id, state.target_sys_id, state.max_fuel or 14.0)
+        const route, _, reachable = galaxy.find_route(state.galaxy, state.sys_id, state.target_sys_id, state.max_fuel or 14.0)
         if reachable and route and #route >= 2 then
-            local hop = state.galaxy[route[2]]
-            local hop_d = galaxy.dist_ly(cur, hop)
+            const hop = state.galaxy[route[2]]
+            const hop_d = galaxy.dist_ly(cur, hop)
             if hop_d <= state.fuel then
                 jump_id, dst, d_ly = route[2], hop, hop_d
             end

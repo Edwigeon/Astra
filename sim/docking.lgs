@@ -1,13 +1,13 @@
 -- =============================================================================
--- Astra Docking & Auto-Docking Computer Simulation
+-- Astra Docking & Auto-Docking Computer Simulation (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local math3d   = load_mod("core/math3d")
-local save     = load_mod("core/save")
-local economy  = load_mod("core/economy")
-local sfx      = load_mod("assets/audio")
+const load_mod = _G._astra_load_mod or require
+const math3d   = load_mod("core/math3d")
+const save     = load_mod("core/save")
+const economy  = load_mod("core/economy")
+const sfx      = load_mod("assets/audio")
 
-local M = {}
+const M = {}
 
 M.MAX_SUB_SPEED = 60.0
 
@@ -26,7 +26,7 @@ function M.complete_dock(state, st)
     state.cur_speed = 0
     state.vx, state.vy, state.vz = 0, 0, 0
     state.vel_x, state.vel_y, state.vel_z = 0, 0, 0
-    local done_cnt, payout = economy.check_docked_missions(state)
+    const done_cnt, payout = economy.check_docked_missions(state)
     if done_cnt > 0 then
         state.msg = string.format("DOCKED - %d MISSION(S) PAID +%dCR", done_cnt, payout)
     else
@@ -38,8 +38,8 @@ function M.complete_dock(state, st)
 end
 
 function M.try_dock(state)
-    if state.phase ~= "PLAY" then return end
-    local st = state.near_station
+    if state.phase != "PLAY" then return end
+    const st = state.near_station
     if st and (state.station_dist or 999999) <= 260.0 then
         if state.station_dist <= 65.0 and state.speed <= 18.0 and not state.supercruise then
             M.complete_dock(state, st)
@@ -69,7 +69,7 @@ function M.try_dock(state)
     end
 
     -- Planetary Surface Port Auto-Dock when in orbital approach (< 50km altitude)
-    local pl = state.near_planet
+    const pl = state.near_planet
     if pl and pl.ports and pl.ports[1] and (state.planet_alt or 999999) <= 5000.0 then
         if not economy.has_autodock(state) then
             state.msg = "PLANETARY LANDING REQUIRES AUTODOCK"
@@ -83,7 +83,7 @@ function M.try_dock(state)
         end
         state.orbit_assist = nil
         state.cruise_assist = false
-        local port = pl.ports[1]
+        const port = pl.ports[1]
         state.autodock = { planet = pl, port = port, stage = "DESCENT", timer = 0 }
         state.msg = "PLANETARY AUTODOCK: DESCENT CLEARANCE"
         state.msg_t = 2.0
@@ -96,7 +96,7 @@ function M.try_dock(state)
 end
 
 function M.step_autodock(state, dt, manual_override)
-    local ad = state.autodock
+    const ad = state.autodock
     if not ad then return false end
     if manual_override or state.supercruise then
         state.autodock = nil
@@ -109,8 +109,8 @@ function M.step_autodock(state, dt, manual_override)
 
     -- Planetary Surface Port Auto-Descent -> Pad Align -> Vertical Touchdown
     if ad.port and ad.planet then
-        local port = ad.port
-        local pnx, pny, pnz = port.nx, port.ny, port.nz
+        const port = ad.port
+        const pnx, pny, pnz = port.nx, port.ny, port.nz
         local tgt_x, tgt_y, tgt_z
         local tgt_spd = 36.0
         local min_spd = 10.0
@@ -120,7 +120,7 @@ function M.step_autodock(state, dt, manual_override)
             tgt_x = port.x + pnx * 650.0
             tgt_y = port.y + pny * 650.0
             tgt_z = port.z + pnz * 650.0
-            local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+            const dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
             if math.sqrt(dx * dx + dy * dy + dz * dz) < 20.0 then
                 ad.stage = "PAD ALIGN"
                 state.msg = "AUTODOCK: ALIGNING WITH PAD"
@@ -134,8 +134,8 @@ function M.step_autodock(state, dt, manual_override)
             tgt_spd = 16.0
             min_spd = 5.0
             level_to_pad = true
-            local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
-            local up_dot = (state.ux or 0) * pnx + (state.uy or 1) * pny + (state.uz or 0) * pnz
+            const dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+            const up_dot = (state.ux or 0) * pnx + (state.uy or 1) * pny + (state.uz or 0) * pnz
             if math.sqrt(dx * dx + dy * dy + dz * dz) < 8.0 and up_dot > 0.94 then
                 ad.stage = "TOUCHDOWN"
                 state.msg = "AUTODOCK: PAD TOUCHDOWN"
@@ -149,21 +149,21 @@ function M.step_autodock(state, dt, manual_override)
             tgt_spd = 10.0
             min_spd = 4.0
             level_to_pad = true
-            local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+            const dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
             if (dx * dx + dy * dy + dz * dz) < (4.5 * 4.5) then
                 M.complete_dock(state, port)
                 return true
             end
         end
 
-        local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
-        local d = math.sqrt(dx * dx + dy * dy + dz * dz)
-        local dir_x, dir_y, dir_z = math3d.v_norm(dx, dy, dz)
+        const dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+        const d = math.sqrt(dx * dx + dy * dy + dz * dz)
+        const dir_x, dir_y, dir_z = math3d.v_norm(dx, dy, dz)
 
-        local blend = math.min(1.0, dt * 3.2)
+        const blend = math.min(1.0, dt * 3.2)
         if level_to_pad then
             -- Level ship belly parallel to pad: up -> port normal, forward -> tangent
-            local fdot = state.fx * pnx + state.fy * pny + state.fz * pnz
+            const fdot = state.fx * pnx + state.fy * pny + state.fz * pnz
             local tx, ty, tz = state.fx - fdot * pnx, state.fy - fdot * pny, state.fz - fdot * pnz
             if (tx * tx + ty * ty + tz * tz) < 0.01 then
                 local ref_x, ref_y, ref_z = 0, 0, 1
@@ -195,7 +195,7 @@ function M.step_autodock(state, dt, manual_override)
             state.ux, state.uy, state.uz = math3d.v_cross(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz)
         end
 
-        local spd = math.min(tgt_spd, math.max(min_spd, d * 0.65))
+        const spd = math.min(tgt_spd, math.max(min_spd, d * 0.65))
         state.vx, state.vy, state.vz = dir_x * spd, dir_y * spd, dir_z * spd
         state.vel_x, state.vel_y, state.vel_z = state.vx, state.vy, state.vz
         state.cur_speed, state.speed = spd, spd
@@ -203,7 +203,7 @@ function M.step_autodock(state, dt, manual_override)
         return true
     end
 
-    local st = ad.station or state.near_station
+    const st = ad.station or state.near_station
     if not st then state.autodock = nil; return false end
 
     local tgt_x, tgt_y, tgt_z
@@ -211,7 +211,7 @@ function M.step_autodock(state, dt, manual_override)
     local min_spd = 8.0
     if ad.stage == "APPROACH" then
         tgt_x, tgt_y, tgt_z = st.x, st.y, st.z - 110.0
-        local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+        const dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
         if math.sqrt(dx * dx + dy * dy + dz * dz) < 18.0 then
             ad.stage = "ALIGN"
             sfx.play_sfx(state, "ui_click")
@@ -228,7 +228,7 @@ function M.step_autodock(state, dt, manual_override)
     elseif ad.stage == "ENTRY" then
         tgt_x, tgt_y, tgt_z = st.x, st.y, st.z - 8.0
         tgt_spd = 16.0
-        local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+        const dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
         if (dx * dx + dy * dy + dz * dz) < (10.0 * 10.0) then
             ad.stage = "PAD"
             state.msg = "AUTODOCK: LANDING PAD"
@@ -239,19 +239,19 @@ function M.step_autodock(state, dt, manual_override)
         tgt_x, tgt_y, tgt_z = st.x, st.y - 4.0, st.z + 4.0
         tgt_spd = 8.0
         min_spd = 4.0
-        local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+        const dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
         if (dx * dx + dy * dy + dz * dz) < (3.5 * 3.5) then
             M.complete_dock(state, st)
             return true
         end
     end
 
-    local dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
-    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    const dx, dy, dz = tgt_x - state.px, tgt_y - state.py, tgt_z - state.pz
+    const d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local nx, ny, nz = math3d.v_norm(dx, dy, dz)
     if ad.stage == "ALIGN" or ad.stage == "PAD" then nx, ny, nz = 0, 0, 1 end
 
-    local blend = math.min(1.0, dt * 3.2)
+    const blend = math.min(1.0, dt * 3.2)
     state.fx, state.fy, state.fz = math3d.v_norm(
         state.fx + (nx - state.fx) * blend,
         state.fy + (ny - state.fy) * blend,
@@ -262,8 +262,8 @@ function M.step_autodock(state, dt, manual_override)
     state.rx, state.ry, state.rz = math3d.v_norm(math3d.v_cross(up_x, up_y, up_z, state.fx, state.fy, state.fz))
     state.ux, state.uy, state.uz = math3d.v_cross(state.fx, state.fy, state.fz, state.rx, state.ry, state.rz)
 
-    local spd = (ad.stage == "ALIGN") and 6.0 or math.min(tgt_spd, math.max(min_spd, d * 0.60))
-    local dir_x, dir_y, dir_z = math3d.v_norm(dx, dy, dz)
+    const spd = (ad.stage == "ALIGN") and 6.0 or math.min(tgt_spd, math.max(min_spd, d * 0.60))
+    const dir_x, dir_y, dir_z = math3d.v_norm(dx, dy, dz)
     state.vx, state.vy, state.vz = dir_x * spd, dir_y * spd, dir_z * spd
     state.vel_x, state.vel_y, state.vel_z = state.vx, state.vy, state.vz
     state.cur_speed, state.speed = spd, spd
@@ -272,8 +272,8 @@ function M.step_autodock(state, dt, manual_override)
 end
 
 function M.undock(state)
-    if state.phase ~= "DOCKED" then return end
-    local st = state.docked_station or state.stations[1]
+    if state.phase != "DOCKED" then return end
+    const st = state.docked_station or state.stations[1]
     if st and st.kind == "surface_port" then
         state.px = st.x + st.nx * 58.0
         state.py = st.y + st.ny * 58.0
