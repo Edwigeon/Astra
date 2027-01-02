@@ -2,7 +2,7 @@
 -- Astra 6-DOF Flight, Supercruise & Planetary Approach Kinematics
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local ships    = load_mod("data/ships.dat")
+local ships    = load_mod("data/ships")
 local math3d   = load_mod("core/math3d")
 local save     = load_mod("core/save")
 local economy  = load_mod("core/economy")

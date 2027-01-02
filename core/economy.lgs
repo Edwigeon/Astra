@@ -2,8 +2,8 @@
 -- Astra Economy, Ship Stats, Cargo & Procedural Missions Logic (Logos)
 -- =============================================================================
 const load_mod = _G._astra_load_mod or require
-const ships    = load_mod("data/ships.dat")
-const comm_d   = load_mod("data/commodities.dat")
+const ships    = load_mod("data/ships")
+const comm_d   = load_mod("data/commodities")
 const galaxy   = load_mod("core/galaxy")
 
 const M = {}

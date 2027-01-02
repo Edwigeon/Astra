@@ -2,9 +2,9 @@
 -- Astra Plane 2 HUD: Orbital Lines, Canopy Combiner, Corridor & Side Drawers
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
-local ships    = load_mod("data/ships.dat")
-local ctrl     = load_mod("data/controls.dat")
+local pal      = load_mod("data/palette")
+local ships    = load_mod("data/ships")
+local ctrl     = load_mod("data/controls")
 local math3d   = load_mod("core/math3d")
 local draw2d   = load_mod("render/draw2d")
 

@@ -2,7 +2,7 @@
 -- Astra Plane 1 (240x144) Hardware 3D Textured Planet & Ring Renderer
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+local pal      = load_mod("data/palette")
 local math3d   = load_mod("core/math3d")
 local lighting = load_mod("render/lighting")
 

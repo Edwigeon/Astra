@@ -2,8 +2,8 @@
 -- Astra 2.5D Cockpit Gauges: 3D Navball, 3D Holo-Scanner & Target Wireframe
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
-local ships    = load_mod("data/ships.dat")
+local pal      = load_mod("data/palette")
+local ships    = load_mod("data/ships")
 local math3d   = load_mod("core/math3d")
 local galaxy   = load_mod("core/galaxy")
 local meshes   = load_mod("assets/meshes")

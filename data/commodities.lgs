@@ -1,7 +1,7 @@
 -- =============================================================================
--- Astra Commodities & Ship Outfitting Upgrades Catalog
+-- Astra Commodities & Ship Outfitting Upgrades Catalog (Logos)
 -- =============================================================================
-local M = {}
+const M = {}
 
 M.COMMODITIES = {
     { id = "food",        name = "FOOD",        base = 22,  prod = "Agricultural", dem = "Mining" },

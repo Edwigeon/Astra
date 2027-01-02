@@ -2,7 +2,7 @@
 -- Astra Procedural Galaxy Generator, Keplerian Layout & Route Planner (Logos)
 -- =============================================================================
 const load_mod = _G._astra_load_mod or require
-const gdefs    = load_mod("data/galaxy_defs.dat")
+const gdefs    = load_mod("data/galaxy_defs")
 
 const M = {}
 

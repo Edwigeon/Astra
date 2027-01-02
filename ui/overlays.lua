@@ -2,7 +2,7 @@
 -- Astra Plane 2 Modal Overlay Router (Menu, Map, Starport, Ship Destroyed)
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+local pal      = load_mod("data/palette")
 local starport = load_mod("ui/starport")
 local menu     = load_mod("ui/menu")
 local map_ui   = load_mod("ui/map")

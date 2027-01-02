@@ -2,7 +2,7 @@
 -- Astra Hybrid Plane 1 (240x144) & Plane 2 (720x432) Frame Orchestrator
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+local pal      = load_mod("data/palette")
 local math3d   = load_mod("core/math3d")
 local meshes   = load_mod("assets/meshes")
 local raster3d  = load_mod("render/raster3d")

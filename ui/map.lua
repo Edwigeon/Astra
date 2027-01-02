@@ -2,7 +2,7 @@
 -- Astra Dual-Tab [G] Galaxy Sector Map (Route Planner) & Local System Orrery
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+local pal      = load_mod("data/palette")
 local galaxy   = load_mod("core/galaxy")
 local draw2d   = load_mod("render/draw2d")
 

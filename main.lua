@@ -59,7 +59,7 @@ local function load_mod(name)
 end
 _G._astra_load_mod = load_mod
 
-local pal     = load_mod("data/palette.dat")
+local pal     = load_mod("data/palette")
 local state_m = load_mod("core/state")
 local menu_m  = load_mod("ui/menu")
 

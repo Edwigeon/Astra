@@ -1,10 +1,10 @@
 -- =============================================================================
--- Astra Playable Ship Archetypes Catalog
+-- Astra Playable Ship Archetypes Catalog (Logos)
 -- =============================================================================
-local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+const load_mod = _G._astra_load_mod or require
+const pal      = load_mod("data/palette")
 
-local M = {}
+const M = {}
 
 M.SHIP_ORDER = { "talon", "aegis", "atlas", "valkyrie" }
 

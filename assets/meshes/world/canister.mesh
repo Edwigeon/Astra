@@ -2,7 +2,7 @@
 -- Astra 3D Mesh Asset: Ore Canister
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+local pal      = load_mod("data/palette")
 
 local s = 1.1
 local v = {

@@ -2,7 +2,7 @@
 -- Astra Plane 2 (720x432) Primitives: Formatters, Clipped Lines & Far Beacons
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+local pal      = load_mod("data/palette")
 
 local M = {}
 

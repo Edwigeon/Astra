@@ -2,7 +2,7 @@
 -- Astra Initial State Factory & Starfield Setup (Logos)
 -- =============================================================================
 const load_mod = _G._astra_load_mod or require
-const ctrl     = load_mod("data/controls.dat")
+const ctrl     = load_mod("data/controls")
 const save     = load_mod("core/save")
 
 const M = {}

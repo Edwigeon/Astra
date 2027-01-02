@@ -2,8 +2,8 @@
 -- Astra Main Menu, Pause Menu, Settings & Controls UI (Mouse + Gamepad Modes)
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
-local ctrl     = load_mod("data/controls.dat")
+local pal      = load_mod("data/palette")
+local ctrl     = load_mod("data/controls")
 local save     = load_mod("core/save")
 local sfx      = load_mod("assets/audio")
 

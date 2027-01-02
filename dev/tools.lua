@@ -2,7 +2,7 @@
 -- Astra Dev Tools: Visual Testing Grounds (Uses Live In-Game Renderers)
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+local pal      = load_mod("data/palette")
 local math3d   = load_mod("core/math3d")
 local meshes   = load_mod("assets/meshes")
 local raster3d = load_mod("render/raster3d")

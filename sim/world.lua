@@ -2,9 +2,9 @@
 -- Astra World Simulation: Orbits, Belts, System Entry, Hyperspace & Save/Load
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
-local ctrl     = load_mod("data/controls.dat")
-local gdefs    = load_mod("data/galaxy_defs.dat")
+local pal      = load_mod("data/palette")
+local ctrl     = load_mod("data/controls")
+local gdefs    = load_mod("data/galaxy_defs")
 local galaxy   = load_mod("core/galaxy")
 local save     = load_mod("core/save")
 local economy  = load_mod("core/economy")

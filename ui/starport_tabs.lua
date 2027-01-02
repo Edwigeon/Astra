@@ -2,8 +2,8 @@
 -- Astra Starport Terminal Tab Renderers & Actions
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
-local ships    = load_mod("data/ships.dat")
+local pal      = load_mod("data/palette")
+local ships    = load_mod("data/ships")
 local economy  = load_mod("core/economy")
 local save     = load_mod("core/save")
 local meshes   = load_mod("assets/meshes")

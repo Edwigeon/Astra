@@ -2,7 +2,7 @@
 -- Astra 3D Mesh Asset: Valkyrie Viper (Local space: +Z = forward, +Y = up, +X = right)
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
+local pal      = load_mod("data/palette")
 
 local v = {
     { 0.0,  0.0,  2.8},

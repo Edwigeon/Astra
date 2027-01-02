@@ -1,7 +1,7 @@
 -- =============================================================================
--- Astra S48 / S144 Palette Constants & Tone LUTs
+-- Astra S48 / S144 Palette Constants & Tone LUTs (Logos)
 -- =============================================================================
-local M = {}
+const M = {}
 
 M.COL_BLACK     = 40
 M.COL_VOID      = 88
@@ -23,8 +23,8 @@ M.COL_ARCANE_3  = 35
 M.COL_SILVER    = 44
 M.COL_WHITE     = 47
 
-local SHADOW_LUT, HIGHLIGHT_LUT = {}, {}
-local vdp = _G.vdp
+const SHADOW_LUT, HIGHLIGHT_LUT = {}, {}
+const vdp = _G.vdp
 for c = 0, 47 do
     SHADOW_LUT[c] = (vdp and vdp.to_shadow) and vdp.to_shadow(c) or c
     HIGHLIGHT_LUT[c] = (vdp and vdp.to_highlight) and vdp.to_highlight(c) or M.COL_WHITE

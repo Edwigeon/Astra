@@ -2,8 +2,8 @@
 -- Astra 2.5D Per-Ship Cockpits, Parallax Sway & Sun-Reactive Canopy Struts
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
-local ships    = load_mod("data/ships.dat")
+local pal      = load_mod("data/palette")
+local ships    = load_mod("data/ships")
 local math3d   = load_mod("core/math3d")
 local gauges   = load_mod("render/cockpit_gauges")
 

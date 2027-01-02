@@ -2,8 +2,8 @@
 -- Astra Plane 1 (240x144) 3D Software Rasterizer
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
-local ctrl     = load_mod("data/controls.dat")
+local pal      = load_mod("data/palette")
+local ctrl     = load_mod("data/controls")
 local math3d   = load_mod("core/math3d")
 local lighting = load_mod("render/lighting")
 

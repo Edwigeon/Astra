@@ -2,8 +2,8 @@
 -- Astra 5-Tab Plane 2 Starport Terminal Shell & Input Router
 -- =============================================================================
 local load_mod = _G._astra_load_mod or require
-local pal      = load_mod("data/palette.dat")
-local ships    = load_mod("data/ships.dat")
+local pal      = load_mod("data/palette")
+local ships    = load_mod("data/ships")
 local economy  = load_mod("core/economy")
 local save     = load_mod("core/save")
 local sfx      = load_mod("assets/audio")
