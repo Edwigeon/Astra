@@ -1,40 +1,196 @@
 -- =============================================================================
--- Astra Persistent Commander Save / Load (user://.config/astra_save.lua) (Logos)
+-- Astra Persistent Commander Save / Load (user://.config/astra_save.bin) (Logos)
+-- Non-executable binary format ("ASTS" v1) with FNV-1a integrity checksum.
+-- No load()/eval() is ever called on save data.
 -- =============================================================================
 const M = {}
 
-const SAVE_PATH = "user://.config/astra_save.lua"
+const SAVE_PATH = "user://.config/astra_save.bin"
 const SAVE_SLOT = 0
 
-local function serialize_val(v, indent)
+const MAGIC = "ASTS"
+const FORMAT_VER = 1
+
+const TAG_FALSE  = 1
+const TAG_TRUE   = 2
+const TAG_INT32  = 3
+const TAG_FIXED  = 4
+const TAG_STRING = 5
+const TAG_TABLE  = 6
+
+const FIXED_SCALE = 1000000.0
+const MAX_DEPTH   = 16
+const MAX_ITEMS   = 4096
+const MAX_STR_LEN = 65536
+
+const byte  = string.byte
+const char  = string.char
+const sub   = string.sub
+const floor = math.floor
+
+local function u32_to_bytes(n)
+    local v = floor(n) % 4294967296
+    if v < 0 then v += 4294967296 end
+    const b0 = v % 256; v = floor(v / 256)
+    const b1 = v % 256; v = floor(v / 256)
+    const b2 = v % 256; v = floor(v / 256)
+    const b3 = v % 256
+    return char(b0, b1, b2, b3)
+end
+
+local function bytes_to_u32(s, pos)
+    if pos + 3 > #s then return nil, pos end
+    const b0, b1, b2, b3 = byte(s, pos, pos + 3)
+    return b0 + b1 * 256 + b2 * 65536 + b3 * 16777216, pos + 4
+end
+
+local function i32_to_bytes(n)
+    local v = floor(n)
+    if v < -2147483648 then v = -2147483648 elseif v > 2147483647 then v = 2147483647 end
+    if v < 0 then v += 4294967296 end
+    return u32_to_bytes(v)
+end
+
+local function bytes_to_i32(s, pos)
+    const u, npos = bytes_to_u32(s, pos)
+    if not u then return nil, pos end
+    if u >= 2147483648 then return u - 4294967296, npos end
+    return u, npos
+end
+
+-- Signed 48-bit-safe fixed-point (scaled by 1e6) stored as (lo u32, hi i32)
+local function fixed_to_bytes(x)
+    if x != x or x == math.huge or x == -math.huge then x = 0 end
+    local scaled = floor(x * FIXED_SCALE + (x >= 0 and 0.5 or -0.5))
+    const lo = scaled % 4294967296
+    const hi = floor((scaled - lo) / 4294967296)
+    return u32_to_bytes(lo) .. i32_to_bytes(hi)
+end
+
+local function bytes_to_fixed(s, pos)
+    const lo, p1 = bytes_to_u32(s, pos)
+    if not lo then return nil, pos end
+    const hi, p2 = bytes_to_i32(s, p1)
+    if not hi then return nil, pos end
+    return (lo + hi * 4294967296.0) / FIXED_SCALE, p2
+end
+
+-- Simple deterministic 32-bit FNV-1a-style checksum (float-safe for Logos K36)
+local function checksum32(payload)
+    local h = 2166136261
+    const len = #payload
+    for i = 1, len do
+        const b = byte(payload, i)
+        h = (h ^ b) & 0xFFFFFFFF
+        h = ((h * 16777619) % 4294967296)
+    end
+    return h
+end
+
+local function encode_val(out, v, depth)
+    if depth > MAX_DEPTH then return end
     const t = type(v)
-    if t == "number" then
-        if v != v or v == math.huge or v == -math.huge then return "0" end
-        return tostring(v)
-    elseif t == "boolean" then
-        return v and "true" or "false"
+    if t == "boolean" then
+        out[#out + 1] = char(v and TAG_TRUE or TAG_FALSE)
+    elseif t == "number" then
+        if v != v or v == math.huge or v == -math.huge then
+            out[#out + 1] = char(TAG_INT32) .. i32_to_bytes(0)
+        elseif floor(v) == v and v >= -2147483648 and v <= 2147483647 then
+            out[#out + 1] = char(TAG_INT32) .. i32_to_bytes(v)
+        else
+            out[#out + 1] = char(TAG_FIXED) .. fixed_to_bytes(v)
+        end
     elseif t == "string" then
-        return string.format("%q", v)
+        const len = #v
+        if len > MAX_STR_LEN then
+            const clipped = sub(v, 1, MAX_STR_LEN)
+            out[#out + 1] = char(TAG_STRING) .. u32_to_bytes(MAX_STR_LEN) .. clipped
+        else
+            out[#out + 1] = char(TAG_STRING) .. u32_to_bytes(len) .. v
+        end
     elseif t == "table" then
-        const pad = string.rep("  ", indent + 1)
-        const close_pad = string.rep("  ", indent)
-        const parts = { "{\n" }
+        const items = {}
+        local n = 0
         for k, val in pairs(v) do
-            local ks
-            if type(k) == "string" and k:match("^[%a_][%w_]*$") then
-                ks = k
-            elseif type(k) == "number" then
-                ks = "[" .. tostring(k) .. "]"
-            else
-                ks = "[" .. string.format("%q", tostring(k)) .. "]"
-            end
-            const vs = serialize_val(val, indent + 1)
-            if vs != nil then
-                parts[#parts + 1] = pad .. ks .. " = " .. vs .. ",\n"
+            const kt = type(k)
+            const vt = type(val)
+            if (kt == "string" or kt == "number" or kt == "boolean") and
+               (vt == "string" or vt == "number" or vt == "boolean" or vt == "table") then
+                n += 1
+                if n > MAX_ITEMS then break end
+                items[n] = k
             end
         end
-        parts[#parts + 1] = close_pad .. "}"
-        return table.concat(parts)
+        out[#out + 1] = char(TAG_TABLE) .. u32_to_bytes(n)
+        for i = 1, n do
+            const k = items[i]
+            encode_val(out, k, depth + 1)
+            encode_val(out, v[k], depth + 1)
+        end
+    end
+end
+
+local function decode_val(s, pos, depth)
+    if depth > MAX_DEPTH or pos > #s then return nil, pos, false end
+    const tag = byte(s, pos)
+    pos += 1
+    if tag == TAG_FALSE then
+        return false, pos, true
+    elseif tag == TAG_TRUE then
+        return true, pos, true
+    elseif tag == TAG_INT32 then
+        const v, npos = bytes_to_i32(s, pos)
+        if v == nil then return nil, pos, false end
+        return v, npos, true
+    elseif tag == TAG_FIXED then
+        const v, npos = bytes_to_fixed(s, pos)
+        if v == nil then return nil, pos, false end
+        return v, npos, true
+    elseif tag == TAG_STRING then
+        const len, npos = bytes_to_u32(s, pos)
+        if not len or len > MAX_STR_LEN or (npos + len - 1) > #s then
+            return nil, pos, false
+        end
+        if len == 0 then return "", npos, true end
+        return sub(s, npos, npos + len - 1), npos + len, true
+    elseif tag == TAG_TABLE then
+        const count, p0 = bytes_to_u32(s, pos)
+        if not count or count > MAX_ITEMS then return nil, pos, false end
+        const tbl = {}
+        local p = p0
+        for _ = 1, count do
+            const k, p1, ok_k = decode_val(s, p, depth + 1)
+            if not ok_k or k == nil then return nil, pos, false end
+            const val, p2, ok_v = decode_val(s, p1, depth + 1)
+            if not ok_v then return nil, pos, false end
+            tbl[k] = val
+            p = p2
+        end
+        return tbl, p, true
+    end
+    return nil, pos, false
+end
+
+local function encode_snapshot(snap)
+    const parts = {}
+    encode_val(parts, snap, 0)
+    const payload = table.concat(parts)
+    const csum = checksum32(payload)
+    return MAGIC .. char(FORMAT_VER) .. u32_to_bytes(csum) .. payload
+end
+
+local function decode_snapshot(raw)
+    if type(raw) != "string" or #raw < 10 then return nil end
+    if sub(raw, 1, 4) != MAGIC then return nil end
+    const ver = byte(raw, 5)
+    if ver != FORMAT_VER then return nil end
+    const expected_csum = bytes_to_u32(raw, 6)
+    if not expected_csum then return nil end
+    const payload = sub(raw, 10)
+    if checksum32(payload) != expected_csum then return nil end
+    const tbl, _, ok = decode_val(payload, 1, 0)
+    if ok and type(tbl) == "table" then
+        return tbl
     end
     return nil
 end
@@ -47,7 +203,7 @@ function M.exists()
     const storage = _G.storage
     if storage and storage.load then
         const ok, data = pcall(storage.load, SAVE_SLOT)
-        if ok and type(data) == "string" and #data > 0 then
+        if ok and type(data) == "string" and #data >= 10 and sub(data, 1, 4) == MAGIC then
             return true
         end
     end
@@ -56,7 +212,7 @@ end
 
 function M.build_snapshot(state)
     return {
-        version = 1,
+        version = FORMAT_VER,
         galaxy_seed = state.galaxy_seed,
         sys_id = state.sys_id or 1,
         target_sys_id = state.target_sys_id or 2,
@@ -93,7 +249,7 @@ end
 
 function M.save_game(state)
     const snap = M.build_snapshot(state)
-    const body = "return " .. serialize_val(snap, 0) .. "\n"
+    const body = encode_snapshot(snap)
     local saved = false
 
     const fs = _G.fs
@@ -130,13 +286,7 @@ function M.load_snapshot()
     end
     if not raw or #raw == 0 then return nil end
 
-    const fn = load(raw, "astra_save", "t", {})
-    if not fn then return nil end
-    const ok, tbl = pcall(fn)
-    if ok and type(tbl) == "table" then
-        return tbl
-    end
-    return nil
+    return decode_snapshot(raw)
 end
 
 function M.delete_save()
